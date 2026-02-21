@@ -33,9 +33,6 @@ if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
-// Create a global event system for ScrollTrigger refreshes
-const refreshEvent = new CustomEvent('refreshSkillsSection');
-
 const IconWithTooltip = ({ src, alt }) => (
   <div className="relative inline-block group">
     <img
@@ -43,9 +40,9 @@ const IconWithTooltip = ({ src, alt }) => (
       alt={alt}
       className="w-8 h-8 object-contain hover:scale-110 transition-transform duration-200"
     />
-    <div className="invisible group-hover:visible absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 
+    <div className="invisible group-hover:visible absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2
       bg-purple-600 text-white text-xs rounded-lg px-3 py-1.5 whitespace-nowrap z-50
-      before:content-[''] before:absolute before:left-1/2 before:top-full before:-translate-x-1/2 
+      before:content-[''] before:absolute before:left-1/2 before:top-full before:-translate-x-1/2
       before:border-4 before:border-transparent before:border-t-purple-600">
       {alt}
     </div>
@@ -129,14 +126,16 @@ const SkillsSection = () => {
 
     const ctx = gsap.context(() => {
       const cards = gsap.utils.toArray('.skill-card');
-      
-      cards.forEach((card) => {
-        gsap.set(card, { opacity: 0, y: 50 });
-        
+
+      cards.forEach((card, index) => {
+        // Alternate: odd from left, even from right
+        const xStart = index % 2 === 0 ? -60 : 60;
+        gsap.set(card, { opacity: 0, x: xStart });
+
         gsap.to(card, {
           opacity: 1,
-          y: 0,
-          duration: 1,
+          x: 0,
+          duration: 0.9,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: card,
@@ -160,8 +159,9 @@ const SkillsSection = () => {
           {skillsData.map((skill, index) => (
             <div
               key={index}
-              className="skill-card relative w-full rounded-xl bg-gray-800/80 backdrop-blur-sm p-8 
-                overflow-visible shadow-lg transform transition-all duration-300 hover:-translate-y-1"
+              className="skill-card relative w-full rounded-2xl bg-gray-800/80 backdrop-blur-sm p-10
+                overflow-visible shadow-lg transform transition-all duration-300 hover:-translate-y-1
+                hover:shadow-[0_0_30px_rgba(168,85,247,0.25)]"
               style={{
                 boxShadow: '0 0 20px rgba(168, 85, 247, 0.15)',
               }}
@@ -172,9 +172,9 @@ const SkillsSection = () => {
                 </div>
                 <h3 className="text-2xl font-bold text-white">{skill.title}</h3>
               </div>
-              
+
               <p className="text-gray-300 mb-6">{skill.text}</p>
-              
+
               <div className="flex flex-wrap gap-4 items-center justify-start relative z-10">
                 {skill.icons ? (
                   skill.icons.map((icon, iconIndex) => (
@@ -194,17 +194,13 @@ const SkillsSection = () => {
                 )}
               </div>
 
-              <div className="absolute inset-0 border border-purple-500/20 rounded-xl" />
+              <div className="absolute inset-0 border border-purple-500/20 rounded-2xl transition-colors duration-500 hover:border-purple-400/40" />
             </div>
           ))}
         </div>
       </div>
     </div>
   );
-};
-
-export const refreshSkillsSection = () => {
-  window.dispatchEvent(refreshEvent);
 };
 
 export default SkillsSection;

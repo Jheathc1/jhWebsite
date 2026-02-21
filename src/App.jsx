@@ -9,19 +9,101 @@ import resumePDF from "./assets/jacob_heathcoat_resume.pdf";
 import PDFViewer from "./components/PDFViewer";
 import CareerSection from "./components/CareerSection";
 import SkillsSection from "./components/SkillsSection";
-import RaindropTransition from "./components/RaindropTransition";
 import Footer from "./components/Footer";
 import ProjectsSection from "./components/ProjectCard";
 
-// Register GSAP plugins
 gsap.registerPlugin(ScrollTrigger);
 
+// Drifting gradient orbs background (Apple-style)
+const GradientOrbs = () => {
+  const orb1Ref = useRef(null);
+  const orb2Ref = useRef(null);
+  const orb3Ref = useRef(null);
+
+  useEffect(() => {
+    const orbs = [orb1Ref.current, orb2Ref.current, orb3Ref.current];
+    const tweens = [];
+
+    orbs.forEach((orb, i) => {
+      const xRange = 200 + i * 80;
+      const yRange = 150 + i * 60;
+
+      const tween = gsap.to(orb, {
+        x: `+=${(Math.random() - 0.5) * xRange}`,
+        y: `+=${(Math.random() - 0.5) * yRange}`,
+        duration: 12 + i * 5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+      tweens.push(tween);
+    });
+
+    return () => tweens.forEach(t => t.kill());
+  }, []);
+
+  return (
+    <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
+      <div
+        ref={orb1Ref}
+        className="absolute rounded-full"
+        style={{
+          width: '600px',
+          height: '600px',
+          top: '-10%',
+          left: '10%',
+          background: 'radial-gradient(circle, rgba(147, 51, 234, 0.15) 0%, transparent 70%)',
+          filter: 'blur(60px)',
+        }}
+      />
+      <div
+        ref={orb2Ref}
+        className="absolute rounded-full"
+        style={{
+          width: '500px',
+          height: '500px',
+          top: '40%',
+          right: '-5%',
+          background: 'radial-gradient(circle, rgba(59, 130, 246, 0.12) 0%, transparent 70%)',
+          filter: 'blur(60px)',
+        }}
+      />
+      <div
+        ref={orb3Ref}
+        className="absolute rounded-full"
+        style={{
+          width: '450px',
+          height: '450px',
+          bottom: '-5%',
+          left: '30%',
+          background: 'radial-gradient(circle, rgba(236, 72, 153, 0.1) 0%, transparent 70%)',
+          filter: 'blur(60px)',
+        }}
+      />
+    </div>
+  );
+};
+
+// Elegant section divider
+const SectionDivider = () => (
+  <div className="w-full flex justify-center py-12">
+    <div
+      className="w-full max-w-xl h-[1px]"
+      style={{
+        background: 'linear-gradient(90deg, transparent, rgba(147, 51, 234, 0.3), rgba(59, 130, 246, 0.3), rgba(147, 51, 234, 0.3), transparent)',
+      }}
+    />
+  </div>
+);
+
 const App = () => {
-  const gridRef = useRef(null);
   const contentRef = useRef(null);
   const gradientTextRef = useRef(null);
   const orbGlowRef = useRef(null);
   const orbInnerRef = useRef(null);
+  const photoRef = useRef(null);
+  const textContentRef = useRef(null);
+  const socialLinksRef = useRef(null);
   const [isOrbActive, setIsOrbActive] = useState(true);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isPDFOpen, setIsPDFOpen] = useState(false);
@@ -51,7 +133,6 @@ const App = () => {
 
     requestAnimationFrame(raf);
 
-    // Integrate Lenis with GSAP ScrollTrigger
     lenis.on('scroll', ScrollTrigger.update);
 
     gsap.ticker.add((time) => {
@@ -66,231 +147,218 @@ const App = () => {
 
   useEffect(() => {
     setIsLoaded(true);
-    const grid = gridRef.current;
-    const content = contentRef.current;
     const gradientText = gradientTextRef.current;
 
-    // Initial animation
-    gsap.fromTo(
-      content,
-      { opacity: 0, y: 20 },
-      { opacity: 1, y: 0, duration: 1, ease: "power3.out" }
-    );
+    // Blur-to-clear entrance
+    const tl = gsap.timeline({ delay: 0.1 });
 
-    const handleMouseMove = (e) => {
-      const rect = grid.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width) * 100;
-      const y = ((e.clientY - rect.top) / rect.height) * 100;
+    if (contentRef.current) {
+      gsap.set(contentRef.current, { filter: 'blur(12px)', opacity: 0 });
+      tl.to(contentRef.current, {
+        filter: 'blur(0px)',
+        opacity: 1,
+        duration: 1.2,
+        ease: 'power2.out',
+      }, 0);
+    }
 
-      gsap.to(grid, {
-        "--mouse-x": `${x}%`,
-        "--mouse-y": `${y}%`,
-        "--gradient-angle": `${Math.atan2(y - 50, x - 50) * (180 / Math.PI)}deg`,
+    // Photo entrance
+    if (photoRef.current) {
+      gsap.set(photoRef.current, { opacity: 0, y: 30 });
+      tl.to(photoRef.current, {
+        opacity: 1,
+        y: 0,
+        duration: 1,
+        ease: 'power3.out',
+      }, 0.3);
+    }
+
+    // Text content entrance
+    if (textContentRef.current) {
+      const lines = textContentRef.current.querySelectorAll('.hero-text-line');
+      gsap.set(lines, { opacity: 0, y: 20 });
+      tl.to(lines, {
+        opacity: 1,
+        y: 0,
+        duration: 0.8,
+        stagger: 0.12,
+        ease: 'power2.out',
+      }, 0.4);
+    }
+
+    // Social links slide up
+    if (socialLinksRef.current) {
+      const links = socialLinksRef.current.querySelectorAll('a, button');
+      gsap.set(links, { opacity: 0, y: 16 });
+      tl.to(links, {
+        opacity: 1,
+        y: 0,
         duration: 0.5,
-        ease: "power2.out",
-      });
+        stagger: 0.08,
+        ease: 'power2.out',
+      }, 0.7);
+    }
 
+    // Gradient text mouse tracking
+    const handleMouseMove = (e) => {
       if (gradientText) {
-        const gradientAngle = Math.atan2(y - 50, x - 50) * (180 / Math.PI);
+        const x = (e.clientX / window.innerWidth) * 100;
+        const y = (e.clientY / window.innerHeight) * 100;
+        const angle = Math.atan2(y - 50, x - 50) * (180 / Math.PI);
         gsap.to(gradientText, {
-          "--gradient-angle": `${gradientAngle}deg`,
+          "--gradient-angle": `${angle}deg`,
           duration: 0.5,
           ease: "power2.out",
         });
       }
     };
 
-    const handleMouseLeave = () => {
-      gsap.to(grid, {
-        "--mouse-x": "50%",
-        "--mouse-y": "50%",
-        "--gradient-angle": "0deg",
-        duration: 0.6,
-        ease: "power2.out",
-      });
-
-      if (gradientText) {
-        gsap.to(gradientText, {
-          "--gradient-angle": "0deg",
-          duration: 0.6,
-          ease: "power2.out",
-        });
-      }
-    };
-
     window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseleave", handleMouseLeave);
 
     return () => {
+      tl.kill();
       window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseleave", handleMouseLeave);
     };
   }, []);
 
   useEffect(() => {
-    if (orbGlowRef.current && orbInnerRef.current) {
-      // glow effect
-      gsap.to(orbGlowRef.current, {
-        background: isOrbActive
-          ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
-          : "rgb(75, 85, 99)",
-        opacity: isOrbActive ? 0.5 : 0,
-        scale: isOrbActive ? 1 : 0.95,
-        duration: 1,
-        ease: "power2.inOut",
-      });
+    if (!orbGlowRef.current || !orbInnerRef.current) return;
 
-      // inner orb
-      gsap.to(orbInnerRef.current, {
-        background: isOrbActive
-          ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
-          : "rgb(55, 65, 81)",
-        scale: isOrbActive ? 1 : 0.95,
-        duration: 1,
-        ease: "power2.inOut",
-      });
-    }
+    gsap.to(orbGlowRef.current, {
+      background: isOrbActive
+        ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
+        : "rgb(75, 85, 99)",
+      opacity: isOrbActive ? 0.5 : 0,
+      scale: isOrbActive ? 1 : 0.95,
+      duration: 1,
+      ease: "power2.inOut",
+    });
+
+    gsap.to(orbInnerRef.current, {
+      background: isOrbActive
+        ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
+        : "rgb(55, 65, 81)",
+      scale: isOrbActive ? 1 : 0.95,
+      duration: 1,
+      ease: "power2.inOut",
+    });
   }, [isOrbActive]);
 
   return (
     <div className="min-h-screen w-full relative bg-gray-900 text-white overflow-x-hidden">
-      {/* Fixed background elements */}
       <PDFViewer
         isOpen={isPDFOpen}
         onClose={() => setIsPDFOpen(false)}
         pdfUrl={resumePDF}
       />
-      <div className="fixed inset-0">
-        {/* Grid with mouse interaction */}
-        <div
-          ref={gridRef}
-          className="absolute inset-0 bg-grid opacity-90 transition-opacity duration-500 z-0"
-          style={{
-            backgroundImage: `
-              linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
-              linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px)
-            `,
-            backgroundSize: "40px 40px",
-            mask: "radial-gradient(circle at var(--mouse-x) var(--mouse-y), black 20%, transparent 60%)",
-            WebkitMask:
-              "radial-gradient(circle at var(--mouse-x) var(--mouse-y), black 20%, transparent 60%)",
-          }}
-        />
 
-        {/* Background gradient */}
-        <div
-          className="absolute inset-0 opacity-30 z-0"
-          style={{
-            background: `linear-gradient(var(--gradient-angle, 0deg), 
-              rgba(147, 51, 234, 0.5),
-              rgba(59, 130, 246, 0.5),
-              rgba(236, 72, 153, 0.5)
-            )`,
-          }}
-        />
-      </div>
+      <GradientOrbs />
 
       {/* Scrollable content */}
       <div className="relative z-10">
-{/* Hero Section */}
-<div
-  ref={contentRef}
-  className={`container mx-auto px-6 py-32 transition-opacity duration-500 ${
-    isLoaded ? "opacity-100" : "opacity-0"
-  }`}
->
-  <div className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-16 max-w-6xl mx-auto">
-    {/* Text Content - Will appear first on mobile */}
-    <div className="flex-1 text-center md:text-left space-y-8 order-first md:order-last">
-      <div className="space-y-4">
-        <h2 className="text-2xl text-white">
-          I'm Jacob Heathcoat, and I enjoy
-        </h2>
-        <h1 className="text-5xl md:text-7xl font-bold leading-tight">
-          creating digital <br />
-          <span
-            ref={gradientTextRef}
-            className={`gradient-text transition-colors duration-300 ${
-              isOrbActive ? "text-transparent" : "text-white"
-            }`}
-            style={{
-              background: `linear-gradient(var(--gradient-angle, 45deg), ${gradients[0].from}, ${gradients[0].to})`,
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-            }}
-          >
-            experiences
-          </span>{" "}
-          <button
-            onClick={() => setIsOrbActive(!isOrbActive)}
-            className="relative inline-flex items-center justify-center w-10 h-10 focus:outline-none transform-gpu"
-          >
-            <div className="absolute w-full h-full">
-              <div
-                ref={orbGlowRef}
-                className="absolute inset-0 rounded-full blur-lg"
-              />
-              <div
-                ref={orbInnerRef}
-                className="absolute inset-2 rounded-full"
-              />
+        {/* Hero Section */}
+        <div
+          ref={contentRef}
+          className={`container mx-auto px-6 py-32 transition-opacity duration-500 ${
+            isLoaded ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <div className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-16 max-w-6xl mx-auto">
+            {/* Text Content */}
+            <div ref={textContentRef} className="flex-1 text-center md:text-left space-y-8 order-first md:order-last">
+              <div className="space-y-4">
+                <h2 className="hero-text-line text-2xl text-white">
+                  I'm Jacob Heathcoat, and I enjoy
+                </h2>
+                <h1 className="hero-text-line text-5xl md:text-7xl font-bold leading-tight">
+                  creating digital <br />
+                  <span
+                    ref={gradientTextRef}
+                    className={`gradient-text transition-colors duration-300 ${
+                      isOrbActive ? "text-transparent" : "text-white"
+                    }`}
+                    style={{
+                      background: `linear-gradient(var(--gradient-angle, 45deg), ${gradients[0].from}, ${gradients[0].to})`,
+                      WebkitBackgroundClip: "text",
+                      backgroundClip: "text",
+                    }}
+                  >
+                    experiences
+                  </span>{" "}
+                  <button
+                    onClick={() => setIsOrbActive(!isOrbActive)}
+                    className="relative inline-flex items-center justify-center w-10 h-10 focus:outline-none transform-gpu"
+                  >
+                    <div className="absolute w-full h-full">
+                      <div
+                        ref={orbGlowRef}
+                        className="absolute inset-0 rounded-full blur-lg"
+                      />
+                      <div
+                        ref={orbInnerRef}
+                        className="absolute inset-2 rounded-full"
+                      />
+                    </div>
+                  </button>
+                </h1>
+                <p className="hero-text-line text-2xl md:text-3xl text-white font-medium mt-6">
+                  Full-Stack Developer
+                </p>
+              </div>
+
+              {/* Social Links */}
+              <div ref={socialLinksRef} className="flex justify-center md:justify-start gap-6 pt-8 relative z-10">
+                <a
+                  href="https://www.linkedin.com/in/jacob-heathcoat-3b1627343/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 hover:scale-105 transition-all duration-300"
+                >
+                  <Linkedin className="w-6 h-6" />
+                </a>
+                <a
+                  href="https://github.com/Jheathc1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 hover:scale-105 transition-all duration-300"
+                >
+                  <GitHub className="w-6 h-6" />
+                </a>
+                <a
+                  href="mailto:jh.heathcoat@gmail.com"
+                  className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 hover:scale-105 transition-all duration-300"
+                >
+                  <Mail className="w-6 h-6" />
+                </a>
+                <button
+                  onClick={() => setIsPDFOpen(true)}
+                  className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 hover:scale-105 transition-all duration-300"
+                >
+                  <FileText className="w-6 h-6" />
+                </button>
+              </div>
             </div>
-          </button>
-        </h1>
-        <p className="text-2xl md:text-3xl text-white font-medium mt-6">
-          Full-Stack Developer
-        </p>
-      </div>
 
-      {/* Social Links */}
-      <div className="flex justify-center md:justify-start gap-6 pt-8 relative z-10">
-        <a
-          href="https://www.linkedin.com/in/jacob-heathcoat-3b1627343/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <Linkedin className="w-6 h-6" />
-        </a>
-        <a
-          href="https://github.com/Jheathc1"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <GitHub className="w-6 h-6" />
-        </a>
-        <a
-          href="mailto:jh.heathcoat@gmail.com"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <Mail className="w-6 h-6" />
-        </a>
-        <button
-          onClick={() => setIsPDFOpen(true)}
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <FileText className="w-6 h-6" />
-        </button>
-      </div>
-    </div>
-
-    {/* Image - Will appear second on mobile */}
-    <div className="order-last md:order-first">
-      <div className="relative">
-        <img
-          src={portPhoto}
-          alt="Portrait"
-          className="w-64 md:w-96 h-[350px] md:h-[500px] object-cover rounded-2xl shadow-xl"
-        />
-        <div className="absolute inset-0 rounded-2xl ring-1 ring-white/20" />
-      </div>
-    </div>
-  </div>
-</div>
+            {/* Image */}
+            <div ref={photoRef} className="order-last md:order-first">
+              <div className="relative">
+                <img
+                  src={portPhoto}
+                  alt="Portrait"
+                  className="w-64 md:w-96 h-[350px] md:h-[500px] object-cover rounded-2xl shadow-xl"
+                />
+                <div className="absolute inset-0 rounded-2xl ring-1 ring-white/20" />
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Career Section */}
         <CareerSection />
+
+        {/* Section Divider */}
+        <SectionDivider />
+
         {/* Skills Section */}
         <SkillsSection />
         <ProjectsSection />
