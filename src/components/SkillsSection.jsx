@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState, useEffect } from 'react';
+import React, { useLayoutEffect, useRef, useState, useEffect, useCallback } from 'react';
 import { Server, Layout, Cloud, Users } from 'lucide-react';
 import gsap from 'gsap';
 import ScrollTrigger from 'gsap/ScrollTrigger';
@@ -33,9 +33,6 @@ if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
-// Create a global event system for ScrollTrigger refreshes
-const refreshEvent = new CustomEvent('refreshSkillsSection');
-
 const IconWithTooltip = ({ src, alt }) => (
   <div className="relative inline-block group">
     <img
@@ -43,9 +40,9 @@ const IconWithTooltip = ({ src, alt }) => (
       alt={alt}
       className="w-8 h-8 object-contain hover:scale-110 transition-transform duration-200"
     />
-    <div className="invisible group-hover:visible absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 
+    <div className="invisible group-hover:visible absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2
       bg-purple-600 text-white text-xs rounded-lg px-3 py-1.5 whitespace-nowrap z-50
-      before:content-[''] before:absolute before:left-1/2 before:top-full before:-translate-x-1/2 
+      before:content-[''] before:absolute before:left-1/2 before:top-full before:-translate-x-1/2
       before:border-4 before:border-transparent before:border-t-purple-600">
       {alt}
     </div>
@@ -57,6 +54,57 @@ const Rectangle = ({ label }) => (
     {label}
   </div>
 );
+
+// Tiltable skill card
+const TiltCard = ({ children, style }) => {
+  const cardRef = useRef(null);
+
+  const handleMouseMove = useCallback((e) => {
+    const card = cardRef.current;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const rotateX = ((y - centerY) / centerY) * -5;
+    const rotateY = ((x - centerX) / centerX) * 5;
+
+    gsap.to(card, {
+      rotateX,
+      rotateY,
+      duration: 0.3,
+      ease: 'power2.out',
+    });
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    if (!cardRef.current) return;
+    gsap.to(cardRef.current, {
+      rotateX: 0,
+      rotateY: 0,
+      duration: 0.5,
+      ease: 'power2.out',
+    });
+  }, []);
+
+  return (
+    <div
+      ref={cardRef}
+      className="skill-card perspective-card relative w-full rounded-xl bg-gray-800/80 backdrop-blur-sm p-8
+        overflow-visible shadow-lg transform transition-shadow duration-300 hover:shadow-[0_0_30px_rgba(168,85,247,0.25)]"
+      style={{
+        ...style,
+        perspective: '800px',
+        transformStyle: 'preserve-3d',
+      }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
+      {children}
+    </div>
+  );
+};
 
 const SkillsSection = () => {
   const sectionRef = useRef(null);
@@ -129,14 +177,16 @@ const SkillsSection = () => {
 
     const ctx = gsap.context(() => {
       const cards = gsap.utils.toArray('.skill-card');
-      
-      cards.forEach((card) => {
-        gsap.set(card, { opacity: 0, y: 50 });
-        
+
+      cards.forEach((card, index) => {
+        gsap.set(card, { opacity: 0, rotateX: 15, y: 40 });
+
         gsap.to(card, {
           opacity: 1,
+          rotateX: 0,
           y: 0,
-          duration: 1,
+          duration: 0.8,
+          delay: index * 0.15,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: card,
@@ -158,13 +208,9 @@ const SkillsSection = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {skillsData.map((skill, index) => (
-            <div
+            <TiltCard
               key={index}
-              className="skill-card relative w-full rounded-xl bg-gray-800/80 backdrop-blur-sm p-8 
-                overflow-visible shadow-lg transform transition-all duration-300 hover:-translate-y-1"
-              style={{
-                boxShadow: '0 0 20px rgba(168, 85, 247, 0.15)',
-              }}
+              style={{ boxShadow: '0 0 20px rgba(168, 85, 247, 0.15)' }}
             >
               <div className="flex items-center gap-4 mb-6">
                 <div className="p-3 rounded-lg bg-purple-500/20">
@@ -172,9 +218,9 @@ const SkillsSection = () => {
                 </div>
                 <h3 className="text-2xl font-bold text-white">{skill.title}</h3>
               </div>
-              
+
               <p className="text-gray-300 mb-6">{skill.text}</p>
-              
+
               <div className="flex flex-wrap gap-4 items-center justify-start relative z-10">
                 {skill.icons ? (
                   skill.icons.map((icon, iconIndex) => (
@@ -195,16 +241,12 @@ const SkillsSection = () => {
               </div>
 
               <div className="absolute inset-0 border border-purple-500/20 rounded-xl" />
-            </div>
+            </TiltCard>
           ))}
         </div>
       </div>
     </div>
   );
-};
-
-export const refreshSkillsSection = () => {
-  window.dispatchEvent(refreshEvent);
 };
 
 export default SkillsSection;

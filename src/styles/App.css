@@ -1,5 +1,4 @@
 /* App.css */
-/* Add these new rules at the top */
 html, body {
   margin: 0;
   padding: 0;
@@ -8,7 +7,6 @@ html, body {
   box-sizing: border-box;
 }
 
-/* Update the existing body rule */
 body {
   margin: 0;
   padding: 0;
@@ -53,7 +51,20 @@ body {
   animation: fadeIn 0.6s ease-out forwards;
 }
 
-/* {
-  outline: 1px solid red !important;
+/* 3D perspective for tilt cards */
+.perspective-card {
+  will-change: transform;
+  backface-visibility: hidden;
 }
-*/
+
+/* Radar ping animation */
+@keyframes radar-ping {
+  0% { r: 5; opacity: 0.6; }
+  100% { r: 60; opacity: 0; }
+}
+
+/* Pulse glow for nodes */
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}

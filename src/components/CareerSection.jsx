@@ -1,5 +1,5 @@
 import React, { useState, useCallback, memo } from 'react';
-import DecodeText from './DecodeText';
+import AnimatedText from './AnimatedText';
 import ConcentricCircles from './ConcentricCircles';
 
 const MemoizedConcentricCircles = memo(ConcentricCircles);
@@ -8,8 +8,8 @@ const TabButton = ({ isActive, onClick, children }) => (
   <button
     onClick={onClick}
     className={`relative px-3 sm:px-6 py-2 sm:py-3 text-base sm:text-lg font-semibold rounded-t-lg transition-all duration-300
-      ${isActive 
-        ? 'text-white bg-gray-800 border-t border-l border-r border-purple-500/20' 
+      ${isActive
+        ? 'text-white bg-gray-800 border-t border-l border-r border-purple-500/20'
         : 'text-gray-400 hover:text-white bg-gray-800/50 hover:bg-gray-800/100'}`}
   >
     {children}
@@ -38,14 +38,14 @@ const CareerSection = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           {/* Tabs */}
           <div className="flex gap-1 sm:gap-2 mb-[-1px] relative z-10 ml-2 sm:ml-4">
-            <TabButton 
-              isActive={activeTab === 'education'} 
+            <TabButton
+              isActive={activeTab === 'education'}
               onClick={() => handleTabChange('education')}
             >
               Education
             </TabButton>
-            <TabButton 
-              isActive={activeTab === 'career'} 
+            <TabButton
+              isActive={activeTab === 'career'}
               onClick={() => handleTabChange('career')}
             >
               Career
@@ -53,7 +53,7 @@ const CareerSection = () => {
           </div>
 
           {/* Content Container */}
-          <div 
+          <div
             className="relative rounded-xl bg-gray-800 p-4 sm:p-8 min-h-[400px] overflow-hidden
               border border-purple-500/20 transition-all duration-500"
             style={{
@@ -72,53 +72,29 @@ const CareerSection = () => {
             {/* Education Content */}
             <div
               className={`transition-all duration-500 absolute inset-4 sm:inset-8
-                ${activeTab === 'education' 
-                  ? 'opacity-100 translate-x-0' 
+                ${activeTab === 'education'
+                  ? 'opacity-100 translate-x-0'
                   : 'opacity-0 -translate-x-8 pointer-events-none'}`}
             >
               <div className="space-y-4 sm:space-y-8 max-w-3xl relative z-10">
                 <div className="border-l-2 border-purple-500 pl-4">
                   <h3 className="text-base lg:text-xl font-semibold text-white">
-                    <DecodeText
-                      text="Arizona State University"
-                      isActive={activeTab === 'education'}
-                      delay={300}
-                    />
+                    <AnimatedText text="Arizona State University" isActive={activeTab === 'education'} delay={100} />
                   </h3>
                   <p className="text-sm lg:text-base text-gray-400">
-                    <DecodeText
-                      text="Bachelor of Science in Software Engineering"
-                      isActive={activeTab === 'education'}
-                      delay={400}
-                    />
+                    <AnimatedText text="Bachelor of Science in Software Engineering" isActive={activeTab === 'education'} delay={250} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-500">
-                    <DecodeText
-                      text="2020 - 2025"
-                      isActive={activeTab === 'education'}
-                      delay={500}
-                    />
+                    <AnimatedText text="2020 - 2025" isActive={activeTab === 'education'} delay={400} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-400 mt-2">
-                    <DecodeText
-                      text="GPA (Current): 4.0"
-                      isActive={activeTab === 'education'}
-                      delay={600}
-                    />
+                    <AnimatedText text="GPA (Current): 4.0" isActive={activeTab === 'education'} delay={550} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-400 mt-2">
-                    <DecodeText
-                      text="Core coursework: Data Structures & Algorithms, Object-Oriented Programming, Software Design & Architecture, Web Development, Database Systems, Operating Systems, and Computer Networks."
-                      isActive={activeTab === 'education'}
-                      delay={700}
-                    />
+                    <AnimatedText text="Core coursework: Data Structures & Algorithms, Object-Oriented Programming, Software Design & Architecture, Web Development, Database Systems, Operating Systems, and Computer Networks." isActive={activeTab === 'education'} delay={700} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-400 mt-2">
-                    <DecodeText
-                      text="Specialized courses: Cloud Computing, Agile Methodologies, Software Testing & Quality Assurance, Mobile App Development, Software Security and Machine Learning."
-                      isActive={activeTab === 'education'}
-                      delay={800}
-                    />
+                    <AnimatedText text="Specialized courses: Cloud Computing, Agile Methodologies, Software Testing & Quality Assurance, Mobile App Development, Software Security and Machine Learning." isActive={activeTab === 'education'} delay={900} />
                   </p>
                 </div>
               </div>
@@ -127,70 +103,38 @@ const CareerSection = () => {
             {/* Career Content */}
             <div
               className={`transition-all duration-500 absolute inset-4 sm:inset-8
-                ${activeTab === 'career' 
-                  ? 'opacity-100 translate-x-0' 
+                ${activeTab === 'career'
+                  ? 'opacity-100 translate-x-0'
                   : 'opacity-0 translate-x-8 pointer-events-none'}`}
             >
               <div className="space-y-4 sm:space-y-8 max-w-3xl relative z-10">
                 <div className="border-l-2 border-blue-500 pl-4">
                   <h3 className="text-lg sm:text-xl font-semibold text-white">
-                    <DecodeText
-                      text="Network Operations Technician"
-                      isActive={activeTab === 'career'}
-                      delay={300}
-                    />
+                    <AnimatedText text="Network Operations Technician" isActive={activeTab === 'career'} delay={100} />
                   </h3>
                   <p className="text-sm sm:text-base text-gray-400">
-                    <DecodeText
-                      text="Cox Communications"
-                      isActive={activeTab === 'career'}
-                      delay={400}
-                    />
+                    <AnimatedText text="Cox Communications" isActive={activeTab === 'career'} delay={250} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-500">
-                    <DecodeText
-                      text="2021 - Present"
-                      isActive={activeTab === 'career'}
-                      delay={500}
-                    />
+                    <AnimatedText text="2021 - Present" isActive={activeTab === 'career'} delay={400} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-400 mt-2">
-                    <DecodeText
-                      text="Leveraged network monitoring tools and technical expertise to redesign infrastructure and diagnose signal issues across RF and optical systems."
-                      isActive={activeTab === 'career'}
-                      delay={600}
-                    />
+                    <AnimatedText text="Leveraged network monitoring tools and technical expertise to redesign infrastructure and diagnose signal issues across RF and optical systems." isActive={activeTab === 'career'} delay={550} />
                   </p>
                 </div>
 
                 <div className="border-l-2 border-blue-500 pl-4">
                   <h3 className="text-lg sm:text-xl font-semibold text-white">
-                    <DecodeText
-                      text="Core Technology Technician"
-                      isActive={activeTab === 'career'}
-                      delay={700}
-                    />
+                    <AnimatedText text="Core Technology Technician" isActive={activeTab === 'career'} delay={700} />
                   </h3>
                   <p className="text-sm sm:text-base text-gray-400">
-                    <DecodeText
-                      text="Cox Communications"
-                      isActive={activeTab === 'career'}
-                      delay={800}
-                    />
+                    <AnimatedText text="Cox Communications" isActive={activeTab === 'career'} delay={850} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-500">
-                    <DecodeText
-                      text="2012 - 2021"
-                      isActive={activeTab === 'career'}
-                      delay={900}
-                    />
+                    <AnimatedText text="2012 - 2021" isActive={activeTab === 'career'} delay={1000} />
                   </p>
                   <p className="text-sm sm:text-base text-gray-400 mt-2">
-                    <DecodeText
-                      text="Installed and maintained residential broadband services while providing expert troubleshooting support and mentoring new technicians."
-                      isActive={activeTab === 'career'}
-                      delay={1000}
-                    />
+                    <AnimatedText text="Installed and maintained residential broadband services while providing expert troubleshooting support and mentoring new technicians." isActive={activeTab === 'career'} delay={1150} />
                   </p>
                 </div>
               </div>

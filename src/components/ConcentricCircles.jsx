@@ -1,208 +1,194 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import ScrollTrigger from 'gsap/ScrollTrigger';
-
-// Register plugins
-if (typeof window !== 'undefined') {
-  gsap.registerPlugin(ScrollTrigger);
-}
 
 const ConcentricCircles = ({ isActive, isTransitioning, tabDirection }) => {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
-  const timelineRef = useRef(null);
-
-  // Handle spin animation on tab change
-  useEffect(() => {
-    if (isTransitioning && svgRef.current) {
-      const direction = tabDirection === 'career' ? 360 : -360;
-      gsap.to(svgRef.current, {
-        rotation: `+=${direction}`,
-        duration: 0.8,
-        ease: "power2.inOut"
-      });
-    }
-  }, [isTransitioning, tabDirection]);
+  const tweensRef = useRef([]);
+  const pingTlRef = useRef(null);
 
   useEffect(() => {
-    // Cleanup function for previous animations
-    const cleanupAnimations = () => {
-      if (timelineRef.current) {
-        timelineRef.current.kill();
-        timelineRef.current = null;
-      }
-      ScrollTrigger.getAll().forEach(st => {
-        if (st.vars.trigger === svgRef.current) {
-          st.kill();
-        }
+    if (!isActive || !svgRef.current) return;
+
+    const tweens = [];
+
+    // Ring configuration: 6 concentric dashed rings with nodes
+    const rings = [
+      { radius: 25, nodes: 2, speed: 12, dash: '4 8', color: 'rgba(255,255,255,0.7)', nodeSize: 4 },
+      { radius: 45, nodes: 3, speed: 16, dash: '6 10', color: 'rgba(192,132,252,0.6)', nodeSize: 5 },
+      { radius: 65, nodes: 3, speed: 20, dash: '3 12', color: 'rgba(167,139,250,0.5)', nodeSize: 4 },
+      { radius: 88, nodes: 4, speed: 25, dash: '8 14', color: 'rgba(139,92,246,0.4)', nodeSize: 5 },
+      { radius: 115, nodes: 3, speed: 30, dash: '5 16', color: 'rgba(107,114,128,0.35)', nodeSize: 3 },
+      { radius: 145, nodes: 4, speed: 36, dash: '10 18', color: 'rgba(107,114,128,0.25)', nodeSize: 3 },
+    ];
+
+    const SVG_CENTER = 200;
+
+    // Animate each ring group rotation
+    const ringGroups = svgRef.current.querySelectorAll('.ring-group');
+    ringGroups.forEach((group, i) => {
+      const direction = i % 2 === 0 ? 360 : -360;
+      const tween = gsap.to(group, {
+        rotation: direction,
+        transformOrigin: `${SVG_CENTER}px ${SVG_CENTER}px`,
+        duration: rings[i].speed,
+        repeat: -1,
+        ease: 'none',
       });
-    };
+      tweens.push(tween);
+    });
 
-    // Initialize the animation
-    const initAnimation = () => {
-      if (!svgRef.current) return;
-
-      cleanupAnimations();
-
-      const totalLayers = 8;
-      const baseRadius = 20;
-      const radiusIncrement = 15;
-      const centerCircleRadius = 8;
-      const SVG_CENTER = 200;
-      
-      const colorPalette = {
-        whites: ['#F8FAFC', '#F1F5F9', '#E2E8F0'],
-        blues: ['#DBEAFE', '#93C5FD', '#3B82F6', '#1D4ED8'],
-        purples: ['#F3E8FF', '#C084FC', '#7E22CE', '#581C87'],
-        indigos: ['#EEF2FF', '#818CF8', '#4F46E5', '#3730A3']
-      };
-
-      const getRandomColorSet = () => {
-        const getRandomFromArray = (arr) => arr[Math.floor(Math.random() * arr.length)];
-        return [
-          getRandomFromArray([...colorPalette.whites, ...colorPalette.blues.slice(0, 2)]),
-          getRandomFromArray([...colorPalette.blues.slice(1), ...colorPalette.purples.slice(1)]),
-          getRandomFromArray([...colorPalette.purples.slice(2), ...colorPalette.indigos.slice(2)])
-        ];
-      };
-
-      const getTrailCount = (layerIndex) => {
-        if (layerIndex <= 2) return 2 + layerIndex;
-        return 1 + layerIndex;
-      };
-
-      const getLayerProperties = (layerIndex) => {
-        const direction = layerIndex % 2 === 0 ? 1 : -1;
-        const speedMultiplier = 1 + (totalLayers - layerIndex) * 0.2;
-        return { direction, speedMultiplier };
-      };
-
-      const svg = svgRef.current;
-      svg.innerHTML = '';
-
-      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
-      svg.appendChild(defs);
-
-      // Center circle gradient
-      const centerGradient = document.createElementNS("http://www.w3.org/2000/svg", "linearGradient");
-      centerGradient.id = `center-gradient-${Math.random()}`;
-      centerGradient.innerHTML = `
-        <stop offset="0%" stop-color="${colorPalette.whites[0]}" />
-        <stop offset="50%" stop-color="${colorPalette.blues[2]}" />
-        <stop offset="100%" stop-color="${colorPalette.purples[2]}" />
-      `;
-      defs.appendChild(centerGradient);
-
-      const centerCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      centerCircle.setAttribute("cx", String(SVG_CENTER));
-      centerCircle.setAttribute("cy", String(SVG_CENTER));
-      centerCircle.setAttribute("r", String(centerCircleRadius));
-      centerCircle.setAttribute("fill", `url(#${centerGradient.id})`);
-      centerCircle.style.filter = "brightness(1.2) blur(0.5px)";
-      svg.appendChild(centerCircle);
-
-      timelineRef.current = gsap.timeline({ paused: true });
-      const tl = timelineRef.current;
-
-      // Create scroll-triggered animation
-      ScrollTrigger.create({
-        trigger: svg,
-        start: "top bottom",
-        end: "bottom top",
-        scrub: 1,
-        onUpdate: function(self) {
-          if (tl && typeof self.progress === 'number') {
-            tl.progress(self.progress);
-          }
-        }
+    // Node glow pulsing
+    const nodes = svgRef.current.querySelectorAll('.ring-node');
+    nodes.forEach((node, i) => {
+      const tween = gsap.to(node, {
+        opacity: 0.4 + Math.random() * 0.3,
+        duration: 1.5 + Math.random(),
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+        delay: Math.random() * 2,
       });
+      tweens.push(tween);
+    });
 
-      for (let i = 0; i < totalLayers; i++) {
-        const radius = baseRadius + (i * radiusIncrement);
-        const dotsCount = getTrailCount(i);
-        const { direction, speedMultiplier } = getLayerProperties(i);
-
-        for (let j = 0; j < dotsCount; j++) {
-          const gradient = document.createElementNS("http://www.w3.org/2000/svg", "linearGradient");
-          const gradientId = `trail-gradient-${i}-${j}-${Math.random()}`;
-          gradient.id = gradientId;
-          
-          const colors = getRandomColorSet();
-          gradient.innerHTML = `
-            <stop offset="0%" stop-color="${colors[0]}" stop-opacity="1"/>
-            <stop offset="85%" stop-color="${colors[1]}" stop-opacity="0.9"/>
-            <stop offset="95%" stop-color="${colors[2]}" stop-opacity="0.8"/>
-            <stop offset="100%" stop-color="${colors[2]}" stop-opacity="0.7"/>
-          `;
-          defs.appendChild(gradient);
-
-          const startOffset = (i * 0.1) + (j * (1 / dotsCount));
-          const trail = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          trail.setAttribute("stroke", `url(#${gradientId})`);
-          trail.setAttribute("stroke-width", "8");
-          trail.setAttribute("fill", "none");
-          trail.setAttribute("stroke-linecap", "round");
-          trail.style.filter = "brightness(1.2) blur(0.5px)";
-
-          svg.appendChild(trail);
-
-          const updatePath = (progress) => {
-            const currentAngle = (startOffset + progress * speedMultiplier) * Math.PI * 2 * direction;
-            const trailStartAngle = currentAngle - 1.5;
-            
-            const getPoint = (angle) => ({
-              x: SVG_CENTER + radius * Math.cos(angle),
-              y: SVG_CENTER + radius * Math.sin(angle)
-            });
-
-            const start = getPoint(trailStartAngle);
-            const end = getPoint(currentAngle);
-            
-            trail.setAttribute("d", `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${
-              (currentAngle - trailStartAngle > Math.PI) ? 1 : 0
-            } 1 ${end.x} ${end.y}`);
-          };
-
-          updatePath(0);
-
-          if (timelineRef.current) {
-            timelineRef.current.to({}, {
-              duration: 1,
-              ease: "none",
-              onUpdate: function() {
-                updatePath(this.progress());
-              }
-            }, 0);
-          }
-        }
-      }
-    };
-
-    if (isActive) {
-      initAnimation();
+    // Center pulse
+    const centerDot = svgRef.current.querySelector('.center-dot');
+    if (centerDot) {
+      const pulseTween = gsap.to(centerDot, {
+        scale: 1.3,
+        opacity: 0.9,
+        transformOrigin: 'center',
+        duration: 1.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+      tweens.push(pulseTween);
     }
+
+    // Radar ping every 3s
+    const pingCircle = svgRef.current.querySelector('.radar-ping');
+    if (pingCircle) {
+      const pingTl = gsap.timeline({ repeat: -1, repeatDelay: 2 });
+      pingTl.set(pingCircle, { attr: { r: 5 }, opacity: 0.6 })
+        .to(pingCircle, {
+          attr: { r: 60 },
+          opacity: 0,
+          duration: 1.5,
+          ease: 'power2.out',
+        });
+      tweens.push(pingTl);
+      pingTlRef.current = pingTl;
+    }
+
+    tweensRef.current = tweens;
 
     return () => {
-      cleanupAnimations();
+      tweens.forEach(t => t.kill());
     };
   }, [isActive]);
+
+  // Tab change: reverse briefly then accelerate
+  useEffect(() => {
+    if (!isTransitioning || !svgRef.current) return;
+
+    const ringGroups = svgRef.current.querySelectorAll('.ring-group');
+    ringGroups.forEach((group, i) => {
+      const reverseDir = i % 2 === 0 ? -60 : 60;
+      gsap.to(group, {
+        rotation: `+=${reverseDir}`,
+        duration: 0.3,
+        ease: 'power2.in',
+        onComplete: () => {
+          gsap.to(group, {
+            rotation: `+=${-reverseDir * 3}`,
+            duration: 0.8,
+            ease: 'power2.out',
+          });
+        },
+      });
+    });
+  }, [isTransitioning, tabDirection]);
+
+  const SVG_CENTER = 200;
+  const rings = [
+    { radius: 25, nodes: 2, dash: '4 8', color: 'rgba(255,255,255,0.7)', nodeSize: 4, nodeColor: '#fff' },
+    { radius: 45, nodes: 3, dash: '6 10', color: 'rgba(192,132,252,0.6)', nodeSize: 5, nodeColor: '#C084FC' },
+    { radius: 65, nodes: 3, dash: '3 12', color: 'rgba(167,139,250,0.5)', nodeSize: 4, nodeColor: '#A78BFA' },
+    { radius: 88, nodes: 4, dash: '8 14', color: 'rgba(139,92,246,0.4)', nodeSize: 5, nodeColor: '#8B5CF6' },
+    { radius: 115, nodes: 3, dash: '5 16', color: 'rgba(107,114,128,0.35)', nodeSize: 3, nodeColor: '#6B7280' },
+    { radius: 145, nodes: 4, dash: '10 18', color: 'rgba(107,114,128,0.25)', nodeSize: 3, nodeColor: '#6B7280' },
+  ];
 
   return (
     <div className="w-full h-full flex items-center justify-center overflow-hidden" ref={containerRef}>
       <svg
         ref={svgRef}
         viewBox="0 0 400 400"
-        className="w-full h-full"
-        style={{ 
+        style={{
           width: '100%',
           height: '100%',
-          maxWidth: '400px', 
+          maxWidth: '400px',
           maxHeight: '400px',
           aspectRatio: '1/1',
-          transformOrigin: 'center',
-          overflow: 'hidden'
         }}
-      />
+      >
+        {/* Radar ping */}
+        <circle
+          className="radar-ping"
+          cx={SVG_CENTER}
+          cy={SVG_CENTER}
+          r="5"
+          fill="none"
+          stroke="rgba(167, 139, 250, 0.4)"
+          strokeWidth="1"
+          opacity="0"
+        />
+
+        {/* Rings with nodes */}
+        {rings.map((ring, i) => (
+          <g key={i} className="ring-group">
+            <circle
+              cx={SVG_CENTER}
+              cy={SVG_CENTER}
+              r={ring.radius}
+              fill="none"
+              stroke={ring.color}
+              strokeWidth="1"
+              strokeDasharray={ring.dash}
+            />
+            {Array.from({ length: ring.nodes }).map((_, j) => {
+              const angle = (j / ring.nodes) * Math.PI * 2;
+              const x = SVG_CENTER + ring.radius * Math.cos(angle);
+              const y = SVG_CENTER + ring.radius * Math.sin(angle);
+              return (
+                <circle
+                  key={j}
+                  className="ring-node"
+                  cx={x}
+                  cy={y}
+                  r={ring.nodeSize}
+                  fill={ring.nodeColor}
+                  opacity="0.7"
+                  style={{ filter: 'brightness(1.3) blur(0.3px)' }}
+                />
+              );
+            })}
+          </g>
+        ))}
+
+        {/* Center dot */}
+        <circle
+          className="center-dot"
+          cx={SVG_CENTER}
+          cy={SVG_CENTER}
+          r="6"
+          fill="white"
+          opacity="0.8"
+          style={{ filter: 'brightness(1.5) blur(0.5px)' }}
+        />
+      </svg>
     </div>
   );
 };
