@@ -2,205 +2,231 @@ import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import ScrollTrigger from 'gsap/ScrollTrigger';
 
-// Register plugins
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
 }
 
 const ConcentricCircles = ({ isActive, isTransitioning, tabDirection }) => {
-  const svgRef = useRef(null);
+  const canvasRef = useRef(null);
   const containerRef = useRef(null);
+  const particlesRef = useRef([]);
+  const animationRef = useRef(null);
   const timelineRef = useRef(null);
-
-  // Handle spin animation on tab change
-  useEffect(() => {
-    if (isTransitioning && svgRef.current) {
-      const direction = tabDirection === 'career' ? 360 : -360;
-      gsap.to(svgRef.current, {
-        rotation: `+=${direction}`,
-        duration: 0.8,
-        ease: "power2.inOut"
-      });
-    }
-  }, [isTransitioning, tabDirection]);
+  const scrollSpeedRef = useRef(1);
+  const burstActiveRef = useRef(false);
 
   useEffect(() => {
-    // Cleanup function for previous animations
-    const cleanupAnimations = () => {
-      if (timelineRef.current) {
-        timelineRef.current.kill();
-        timelineRef.current = null;
+    if (!isActive || !canvasRef.current) return;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const size = 400;
+    canvas.width = size;
+    canvas.height = size;
+    const center = size / 2;
+
+    // Color palettes
+    const colors = [
+      'rgba(255, 255, 255, 0.9)',
+      'rgba(192, 200, 255, 0.85)',
+      'rgba(147, 197, 253, 0.8)',   // blue-300
+      'rgba(96, 165, 250, 0.75)',    // blue-400
+      'rgba(192, 132, 252, 0.8)',    // purple-400
+      'rgba(167, 139, 250, 0.75)',   // violet-400
+      'rgba(139, 92, 246, 0.7)',     // violet-500
+      'rgba(34, 211, 238, 0.6)',     // cyan-400
+      'rgba(6, 182, 212, 0.5)',      // cyan-500
+    ];
+
+    // Orbital ring configuration
+    const rings = [
+      { radius: 30, count: 6, speed: 0.8, direction: 1, sizeRange: [1.5, 2.5] },
+      { radius: 55, count: 10, speed: 0.6, direction: -1, sizeRange: [1, 2] },
+      { radius: 80, count: 14, speed: 0.45, direction: 1, sizeRange: [1, 2.5] },
+      { radius: 108, count: 18, speed: 0.35, direction: -1, sizeRange: [0.8, 2] },
+      { radius: 135, count: 22, speed: 0.25, direction: 1, sizeRange: [0.8, 3] },
+      { radius: 165, count: 25, speed: 0.18, direction: -1, sizeRange: [0.5, 2.5] },
+    ];
+
+    // Create particles
+    const particles = [];
+    rings.forEach((ring, ringIndex) => {
+      for (let i = 0; i < ring.count; i++) {
+        const angle = (Math.PI * 2 * i) / ring.count + Math.random() * 0.3;
+        const radiusOffset = (Math.random() - 0.5) * 8;
+        particles.push({
+          angle,
+          baseAngle: angle,
+          radius: ring.radius + radiusOffset,
+          baseRadius: ring.radius + radiusOffset,
+          size: ring.sizeRange[0] + Math.random() * (ring.sizeRange[1] - ring.sizeRange[0]),
+          speed: ring.speed * (0.8 + Math.random() * 0.4),
+          direction: ring.direction,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          ringIndex,
+          opacity: 0.4 + Math.random() * 0.6,
+          glowSize: 2 + Math.random() * 4,
+          phase: Math.random() * Math.PI * 2,
+        });
       }
-      ScrollTrigger.getAll().forEach(st => {
-        if (st.vars.trigger === svgRef.current) {
-          st.kill();
-        }
+    });
+    particlesRef.current = particles;
+
+    // Center star state
+    const centerStar = { scale: 1, glowOpacity: 0.6 };
+
+    // Center star pulsing animation
+    const starTl = gsap.timeline({ repeat: -1, yoyo: true });
+    starTl.to(centerStar, {
+      scale: 1.3,
+      glowOpacity: 0.9,
+      duration: 2,
+      ease: 'sine.inOut',
+    });
+
+    // ScrollTrigger for speed enhancement
+    const st = ScrollTrigger.create({
+      trigger: containerRef.current,
+      start: 'top bottom',
+      end: 'bottom top',
+      onUpdate: (self) => {
+        scrollSpeedRef.current = 1 + self.progress * 2;
+      },
+    });
+
+    // Animation loop
+    let lastTime = performance.now();
+    const animate = (currentTime) => {
+      const delta = (currentTime - lastTime) / 1000;
+      lastTime = currentTime;
+
+      ctx.clearRect(0, 0, size, size);
+
+      // Draw subtle ring guides
+      rings.forEach((ring) => {
+        ctx.beginPath();
+        ctx.arc(center, center, ring.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.04)';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
       });
+
+      // Draw center star
+      const starRadius = 6 * centerStar.scale;
+      const starGlow = ctx.createRadialGradient(center, center, 0, center, center, starRadius * 5);
+      starGlow.addColorStop(0, `rgba(255, 255, 255, ${centerStar.glowOpacity})`);
+      starGlow.addColorStop(0.2, `rgba(192, 132, 252, ${centerStar.glowOpacity * 0.6})`);
+      starGlow.addColorStop(0.5, `rgba(96, 165, 250, ${centerStar.glowOpacity * 0.2})`);
+      starGlow.addColorStop(1, 'rgba(96, 165, 250, 0)');
+
+      ctx.beginPath();
+      ctx.arc(center, center, starRadius * 5, 0, Math.PI * 2);
+      ctx.fillStyle = starGlow;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(center, center, starRadius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.8 + centerStar.glowOpacity * 0.2})`;
+      ctx.fill();
+
+      // Update and draw particles
+      const scrollMult = scrollSpeedRef.current;
+      particles.forEach((p) => {
+        if (!burstActiveRef.current) {
+          p.angle += p.speed * p.direction * delta * scrollMult;
+        }
+
+        // Soft oscillation for organic feel
+        const wobble = Math.sin(currentTime * 0.001 + p.phase) * 3;
+        const currentRadius = p.radius + wobble;
+
+        const x = center + Math.cos(p.angle) * currentRadius;
+        const y = center + Math.sin(p.angle) * currentRadius;
+
+        // Glow
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, p.glowSize);
+        glow.addColorStop(0, p.color);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.beginPath();
+        ctx.arc(x, y, p.glowSize, 0, Math.PI * 2);
+        ctx.fillStyle = glow;
+        ctx.fill();
+
+        // Core particle
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.opacity;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+
+      animationRef.current = requestAnimationFrame(animate);
     };
 
-    // Initialize the animation
-    const initAnimation = () => {
-      if (!svgRef.current) return;
+    animationRef.current = requestAnimationFrame(animate);
 
-      cleanupAnimations();
-
-      const totalLayers = 8;
-      const baseRadius = 20;
-      const radiusIncrement = 15;
-      const centerCircleRadius = 8;
-      const SVG_CENTER = 200;
-      
-      const colorPalette = {
-        whites: ['#F8FAFC', '#F1F5F9', '#E2E8F0'],
-        blues: ['#DBEAFE', '#93C5FD', '#3B82F6', '#1D4ED8'],
-        purples: ['#F3E8FF', '#C084FC', '#7E22CE', '#581C87'],
-        indigos: ['#EEF2FF', '#818CF8', '#4F46E5', '#3730A3']
-      };
-
-      const getRandomColorSet = () => {
-        const getRandomFromArray = (arr) => arr[Math.floor(Math.random() * arr.length)];
-        return [
-          getRandomFromArray([...colorPalette.whites, ...colorPalette.blues.slice(0, 2)]),
-          getRandomFromArray([...colorPalette.blues.slice(1), ...colorPalette.purples.slice(1)]),
-          getRandomFromArray([...colorPalette.purples.slice(2), ...colorPalette.indigos.slice(2)])
-        ];
-      };
-
-      const getTrailCount = (layerIndex) => {
-        if (layerIndex <= 2) return 2 + layerIndex;
-        return 1 + layerIndex;
-      };
-
-      const getLayerProperties = (layerIndex) => {
-        const direction = layerIndex % 2 === 0 ? 1 : -1;
-        const speedMultiplier = 1 + (totalLayers - layerIndex) * 0.2;
-        return { direction, speedMultiplier };
-      };
-
-      const svg = svgRef.current;
-      svg.innerHTML = '';
-
-      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
-      svg.appendChild(defs);
-
-      // Center circle gradient
-      const centerGradient = document.createElementNS("http://www.w3.org/2000/svg", "linearGradient");
-      centerGradient.id = `center-gradient-${Math.random()}`;
-      centerGradient.innerHTML = `
-        <stop offset="0%" stop-color="${colorPalette.whites[0]}" />
-        <stop offset="50%" stop-color="${colorPalette.blues[2]}" />
-        <stop offset="100%" stop-color="${colorPalette.purples[2]}" />
-      `;
-      defs.appendChild(centerGradient);
-
-      const centerCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      centerCircle.setAttribute("cx", String(SVG_CENTER));
-      centerCircle.setAttribute("cy", String(SVG_CENTER));
-      centerCircle.setAttribute("r", String(centerCircleRadius));
-      centerCircle.setAttribute("fill", `url(#${centerGradient.id})`);
-      centerCircle.style.filter = "brightness(1.2) blur(0.5px)";
-      svg.appendChild(centerCircle);
-
-      timelineRef.current = gsap.timeline({ paused: true });
-      const tl = timelineRef.current;
-
-      // Create scroll-triggered animation
-      ScrollTrigger.create({
-        trigger: svg,
-        start: "top bottom",
-        end: "bottom top",
-        scrub: 1,
-        onUpdate: function(self) {
-          if (tl && typeof self.progress === 'number') {
-            tl.progress(self.progress);
-          }
-        }
-      });
-
-      for (let i = 0; i < totalLayers; i++) {
-        const radius = baseRadius + (i * radiusIncrement);
-        const dotsCount = getTrailCount(i);
-        const { direction, speedMultiplier } = getLayerProperties(i);
-
-        for (let j = 0; j < dotsCount; j++) {
-          const gradient = document.createElementNS("http://www.w3.org/2000/svg", "linearGradient");
-          const gradientId = `trail-gradient-${i}-${j}-${Math.random()}`;
-          gradient.id = gradientId;
-          
-          const colors = getRandomColorSet();
-          gradient.innerHTML = `
-            <stop offset="0%" stop-color="${colors[0]}" stop-opacity="1"/>
-            <stop offset="85%" stop-color="${colors[1]}" stop-opacity="0.9"/>
-            <stop offset="95%" stop-color="${colors[2]}" stop-opacity="0.8"/>
-            <stop offset="100%" stop-color="${colors[2]}" stop-opacity="0.7"/>
-          `;
-          defs.appendChild(gradient);
-
-          const startOffset = (i * 0.1) + (j * (1 / dotsCount));
-          const trail = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          trail.setAttribute("stroke", `url(#${gradientId})`);
-          trail.setAttribute("stroke-width", "8");
-          trail.setAttribute("fill", "none");
-          trail.setAttribute("stroke-linecap", "round");
-          trail.style.filter = "brightness(1.2) blur(0.5px)";
-
-          svg.appendChild(trail);
-
-          const updatePath = (progress) => {
-            const currentAngle = (startOffset + progress * speedMultiplier) * Math.PI * 2 * direction;
-            const trailStartAngle = currentAngle - 1.5;
-            
-            const getPoint = (angle) => ({
-              x: SVG_CENTER + radius * Math.cos(angle),
-              y: SVG_CENTER + radius * Math.sin(angle)
-            });
-
-            const start = getPoint(trailStartAngle);
-            const end = getPoint(currentAngle);
-            
-            trail.setAttribute("d", `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${
-              (currentAngle - trailStartAngle > Math.PI) ? 1 : 0
-            } 1 ${end.x} ${end.y}`);
-          };
-
-          updatePath(0);
-
-          if (timelineRef.current) {
-            timelineRef.current.to({}, {
-              duration: 1,
-              ease: "none",
-              onUpdate: function() {
-                updatePath(this.progress());
-              }
-            }, 0);
-          }
-        }
-      }
-    };
-
-    if (isActive) {
-      initAnimation();
-    }
+    timelineRef.current = starTl;
 
     return () => {
-      cleanupAnimations();
+      if (animationRef.current) cancelAnimationFrame(animationRef.current);
+      starTl.kill();
+      st.kill();
     };
   }, [isActive]);
 
+  // Burst effect on tab change
+  useEffect(() => {
+    if (!isTransitioning || !particlesRef.current.length) return;
+
+    burstActiveRef.current = true;
+    const particles = particlesRef.current;
+
+    // Scatter particles outward
+    particles.forEach((p) => {
+      const burstRadius = p.baseRadius + 40 + Math.random() * 30;
+      gsap.to(p, {
+        radius: burstRadius,
+        duration: 0.4,
+        ease: 'power2.out',
+        onComplete: () => {
+          // Reform back into orbit
+          gsap.to(p, {
+            radius: p.baseRadius,
+            duration: 0.6,
+            ease: 'elastic.out(1, 0.5)',
+            onComplete: () => {
+              burstActiveRef.current = false;
+            },
+          });
+        },
+      });
+    });
+
+    // Spin acceleration during burst
+    const spinDirection = tabDirection === 'career' ? 1 : -1;
+    particles.forEach((p) => {
+      gsap.to(p, {
+        angle: p.angle + spinDirection * Math.PI * 0.5,
+        duration: 1,
+        ease: 'power2.inOut',
+      });
+    });
+  }, [isTransitioning, tabDirection]);
+
   return (
-    <div className="w-full h-full flex items-center justify-center overflow-hidden" ref={containerRef}>
-      <svg
-        ref={svgRef}
-        viewBox="0 0 400 400"
-        className="w-full h-full"
-        style={{ 
+    <div
+      className="w-full h-full flex items-center justify-center overflow-hidden"
+      ref={containerRef}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{
           width: '100%',
           height: '100%',
-          maxWidth: '400px', 
+          maxWidth: '400px',
           maxHeight: '400px',
           aspectRatio: '1/1',
-          transformOrigin: 'center',
-          overflow: 'hidden'
         }}
       />
     </div>

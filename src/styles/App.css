@@ -1,5 +1,4 @@
 /* App.css */
-/* Add these new rules at the top */
 html, body {
   margin: 0;
   padding: 0;
@@ -8,7 +7,6 @@ html, body {
   box-sizing: border-box;
 }
 
-/* Update the existing body rule */
 body {
   margin: 0;
   padding: 0;
@@ -53,7 +51,17 @@ body {
   animation: fadeIn 0.6s ease-out forwards;
 }
 
-/* {
-  outline: 1px solid red !important;
+/* Floating particle animation */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
 }
-*/
+
+.floating-particle {
+  will-change: transform, opacity;
+}
+
+/* Smooth skill card hover glow */
+.skill-card {
+  will-change: transform, box-shadow;
+}
