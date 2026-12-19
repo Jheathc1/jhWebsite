@@ -30,9 +30,12 @@ export function Position() {
         </p>
         <ul className="tags" data-rv>{TAGS.map((t) => <li key={t}>{t}</li>)}</ul>
         <div>
-          <button type="button" className="more" aria-expanded={open} aria-controls="now-details" onClick={toggle}>
-            Details <span ref={chev} aria-hidden="true">↓</span>
-          </button>
+          <div className="actions">
+            <button type="button" className="more" aria-expanded={open} aria-controls="now-details" onClick={toggle}>
+              Details <span ref={chev} aria-hidden="true">↓</span>
+            </button>
+            <a className="more" href="/jacob-heathcoat-resume.pdf" target="_blank" rel="noopener noreferrer">Résumé (PDF) ↗</a>
+          </div>
           <div id="now-details" className="details" ref={panel}>
             <ul>
               <li>Co-built the agent harness now used across nearly all of Product &amp; Engineering.</li>
