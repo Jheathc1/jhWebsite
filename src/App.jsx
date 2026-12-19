@@ -94,7 +94,7 @@ export default function App() {
           <nav data-in aria-label="Primary">
             <a href="#now">Read instead</a>
             <a href="https://github.com/Jheathc1" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a href="https://www.linkedin.com/in/jacob-heathcoat-3b1627343/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a href="https://www.linkedin.com/in/jheathcoat/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
           </nav>
         </header>
 
