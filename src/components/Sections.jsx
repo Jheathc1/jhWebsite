@@ -20,12 +20,12 @@ export function Position() {
     <section id="now" className="band">
       <div className="wrap position">
         <p className="mono accent" data-rv>Or read it yourself</p>
-        <h2 data-rv>Software Engineer II, AI Tech · NextGear Capital</h2>
+        <h2 data-rv>Software Engineer II, AI Focus · NextGear Capital</h2>
         <div className="meta" data-rv>
           <span className="ink"><span className="dot" />Current position</span><span>Cox Automotive</span><span>Jan 2025 — Present</span>
         </div>
         <p className="lede" data-rv>
-          Cox Automotive hired me as a backend engineer on Spring Boot services and REST APIs. I&rsquo;m now on the founding AI Tech team,
+          Cox Automotive hired me as a backend engineer on Spring Boot services and REST APIs. I&rsquo;m now on the founding AI team,
           which sets how agentic workflows get built and adopted across the engineering org.
         </p>
         <ul className="tags" data-rv>{TAGS.map((t) => <li key={t}>{t}</li>)}</ul>

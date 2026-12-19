@@ -1,6 +1,6 @@
-# Software Engineer II, AI Tech — Cox Automotive, NextGear Capital (current role)
+# Software Engineer II, AI Focus — Cox Automotive, NextGear Capital (current role)
 
-What Jacob does now: since January 2025 he has been a Software Engineer II at Cox Automotive, on the AI Tech team within NextGear Capital. This is his current job. He was hired as a backend engineer and became a founding member of the AI team, which sets how agentic workflows get built and adopted across the engineering organization. Day to day he builds and runs the agent harness the engineering organization uses, writes agent skills, and coaches engineers on using them.
+What Jacob does now: since January 2025 he has been a Software Engineer II at Cox Automotive, on the AI team within NextGear Capital. This is his current job. He was hired as a backend engineer and became a founding member of the AI team, which sets how agentic workflows get built and adopted across the engineering organization. Day to day he builds and runs the agent harness the engineering organization uses, writes agent skills, and coaches engineers on using them.
 
 ## Agent harness
 

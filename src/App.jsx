@@ -99,7 +99,7 @@ export default function App() {
         </header>
 
         <section className="wrap hero">
-          <p className="eyebrow" data-in>Software Engineer II · AI Tech, NextGear Capital</p>
+          <p className="eyebrow" data-in>Software Engineer II · AI Focus, NextGear Capital</p>
           <h1 data-in>Everything I&rsquo;ve done is in the index. Ask it, and watch it look.</h1>
         </section>
 
