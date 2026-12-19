@@ -137,3 +137,12 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0 28px; align-items: center; }
 a.more { display: inline-flex; align-items: center; }
+
+/* Phones: suggestions become one swipeable row instead of a tall stack. */
+@media (max-width: 640px) {
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * clamp(18px, 2.2vw, 26px)); padding: 0 clamp(18px, 2.2vw, 26px) 2px; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start; font-size: 14px; padding: 0 14px; }
+  .composer { gap: 10px; }
+  .log { height: 260px; }
+}
