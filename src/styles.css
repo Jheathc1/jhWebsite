@@ -125,3 +125,15 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 .stage-bar + .stage-anchor + .stage-bar { justify-content: flex-start; }
 .stage-anchor { flex: 1 1 auto; min-height: clamp(380px, 38vw, 500px); cursor: grab; touch-action: pan-y; }
 @media (prefers-reduced-motion: reduce) { .cloud-labels > span { transition: none; } }
+
+/* Map extras: leader lines, question ping, selected passage and its card */
+.cloud-labels > .lbl-line { height: 1px; background: rgba(242, 240, 234, 0.28); transform-origin: left center; }
+.cloud-labels > .lbl-ping { border: 1px solid var(--accent); border-radius: 50%; transition: none; }
+.cloud-labels > .lbl-sel { width: 26px; height: 26px; border: 1px solid var(--ink); border-radius: 50%; }
+.cloud-card { position: absolute; left: 0; top: 0; z-index: 5; width: min(340px, calc(100% - 24px)); padding: 18px 20px 10px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line-2); border-radius: 12px; background: rgba(20, 20, 24, 0.94); backdrop-filter: blur(6px); }
+.cloud-card .mono { overflow-wrap: anywhere; }
+.cloud-card h3 { font-size: 18px; line-height: 1.25; }
+.cloud-card p { font-size: 15px; line-height: 1.55; color: var(--soft); max-height: 11em; overflow-y: auto; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0 28px; align-items: center; }
+a.more { display: inline-flex; align-items: center; }
