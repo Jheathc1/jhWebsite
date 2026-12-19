@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import gsap from 'gsap'
 import { prefersReducedMotion } from '../lib/ask.js'
 
@@ -27,8 +30,10 @@ const POINT_VERT = /* glsl */ `
   varying vec3 vColor;
   varying float vFade;
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float appear = clamp(uIntro * 1.7 - aSeed * 0.7, 0.0, 1.0);
+    float settle = 1.0 - pow(1.0 - appear, 3.0);
+    vec3 from = position + normalize(vec3(sin(aSeed * 91.7), cos(aSeed * 53.3), sin(aSeed * 17.1 + 1.0))) * 2.6;
+    vec4 mv = modelViewMatrix * vec4(mix(from, position, settle), 1.0);
     float twinkle = 1.0 + 0.1 * sin(uTime * 1.6 + aSeed * 40.0) + 0.3 * aHit * uStream * sin(uTime * 7.0 + aSeed * 30.0);
     gl_PointSize = aSize * uScale * (1.0 + 0.35 * aHit) * twinkle * appear * uPx / -mv.z;
     vFade = mix(0.3, 1.0, smoothstep(uFar, uNear, mv.z));
@@ -112,6 +117,16 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
     camera.position.z = DIST
     const world = new THREE.Group(), spin = new THREE.Group()
     scene.add(world); world.add(spin)
+    // Bloom makes bright points bleed light. Skipped on small screens and
+    // for reduced motion, where the cost is not worth it.
+    let composer = null
+    if (!prefersReducedMotion() && window.innerWidth >= 760) {
+      composer = new EffectComposer(renderer)
+      renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1))
+      composer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1))
+      composer.addPass(new RenderPass(scene, camera))
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.45, 0.42))
+    }
 
     const shared = { uPx: { value: 1 }, uScale: { value: 1 }, uIntro: { value: 0 }, uTime: { value: 0 }, uNear: { value: -7 }, uFar: { value: -11 }, uAmber: { value: AMBER }, uStream: { value: 0 }, uFade: { value: 1 } }
     const pointMat = (alpha) => new THREE.ShaderMaterial({
@@ -133,7 +148,7 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
     for (let i = 0; i < 420; i++) {
       const a = rnd() * 6.283, b = Math.acos(rnd() * 2 - 1), r = 0.5 + Math.pow(rnd(), 0.6) * 2.6
       dustPos.push(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r * 0.8, Math.sin(b) * Math.sin(a) * r)
-      dustSize.push(0.02 + rnd() * 0.035)
+      dustSize.push(0.014 + rnd() * 0.026)
     }
     const dust = new THREE.Points(pointsGeometry(dustPos, dustSize), pointMat(0.4))
     spin.add(dust)
@@ -148,7 +163,7 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
     const s = {
       chunks: [], query: null, passages: null, links: null, beams: null,
       ry: 0.5, rx: 0.22, vy: 0, drag: null, hold: 0, par: { x: 0, y: 0 }, parTo: { x: 0, y: 0 }, pointer: null,
-      qs: { v: 0 }, lk: { v: 0 }, w: 1, h: 1, visible: true, dirty: true, baseY: 0, halfH: 1, scroll: 0, selected: null, press: null,
+      qs: { v: 0 }, lk: { v: 0 }, zoom: { v: 1 }, scale: 1, glows: [], w: 1, h: 1, visible: true, dirty: true, baseY: 0, halfH: 1, scroll: 0, selected: null, press: null,
     }
     const still = () => prefersReducedMotion()
     const queryPoint = new THREE.Points(pointsGeometry([0, 0, 0], [0.24]), pointMat(1))
@@ -157,8 +172,19 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
     queryPoint.visible = false
     spin.add(queryPoint)
 
+    // A soft radial texture, used for the haze around each cluster.
+    const hazeTexture = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128
+      const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+      grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.35)'); grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128)
+      return new THREE.CanvasTexture(c)
+    })()
+
     function setChunks(chunks) {
       s.chunks = chunks || []
+      for (const g of s.glows) { spin.remove(g); g.material.dispose() }
+      s.glows = []
       for (const key of ['passages', 'links']) if (s[key]) { spin.remove(s[key]); s[key].geometry.dispose(); s[key] = null }
       if (!s.chunks.length) return
       s.passages = new THREE.Points(pointsGeometry(s.chunks.flatMap((c) => c.p), s.chunks.map(() => 0.17), s.chunks.map((c) => new THREE.Color(tint(c.cluster)).lerp(INK, 0.35))), pointMat(1))
@@ -171,6 +197,16 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       })
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(seg), 3))
       s.links = new THREE.LineSegments(lg, lineMat(0.13))
+      // Haze behind each cluster, in its tint.
+      const groups = {}
+      for (const c of s.chunks) { const g = groups[c.cluster] || (groups[c.cluster] = { n: 0, p: [0, 0, 0], r: 0 }); g.n++; for (let i = 0; i < 3; i++) g.p[i] += c.p[i] }
+      for (const [name, g] of Object.entries(groups)) {
+        const centre = g.p.map((v) => v / g.n)
+        const spread = Math.max(...s.chunks.filter((c) => c.cluster === name).map((c) => Math.hypot(c.p[0] - centre[0], c.p[1] - centre[1], c.p[2] - centre[2])))
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hazeTexture, color: tint(name), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }))
+        sprite.position.set(...centre); sprite.scale.setScalar(0.9 + spread * 1.3); sprite.userData.base = 0.03
+        s.glows.push(sprite); spin.add(sprite)
+      }
       spin.add(s.links); spin.add(s.passages)
       gsap.fromTo(shared.uIntro, { value: still() ? 1 : 0 }, { value: 1, duration: still() ? 0 : 2.2, ease: 'power2.out', onUpdate: () => { s.dirty = true } })
       s.dirty = true
@@ -191,11 +227,22 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
         const delta = ((target - s.ry + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI
         gsap.to(s, { ry: s.ry + delta, rx: 0.18, duration: d(1.4), ease: 'power3.inOut', overwrite: true })
         s.vy = 0; s.hold = 5; s.pingAt = performance.now()
+        gsap.timeline({ overwrite: true }).to(s.zoom, { v: 1.1, duration: d(1.2), ease: 'power2.out' }).to(s.zoom, { v: 1.03, duration: d(2.4), ease: 'power2.inOut' }, '+=1.5')
       }
       const hits = (query.hits || []).map((h) => s.chunks.find((c) => c.id === h.id)).filter(Boolean)
       if (hits.length) {
-        const pos = [], ts = [], N = 70
-        for (const c of hits) for (let i = 0; i < N; i++) { const t = i / (N - 1); pos.push(query.p[0] + (c.p[0] - query.p[0]) * t, query.p[1] + (c.p[1] - query.p[1]) * t, query.p[2] + (c.p[2] - query.p[2]) * t); ts.push(t) }
+        const pos = [], ts = [], N = 96
+        for (const c of hits) {
+          // Each beam is an arc that bows away from the centre of the cloud.
+          const a = query.p, b = c.p, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), ml = Math.hypot(...mid) || 1
+          const out = ml > 0.05 ? mid.map((v) => v / ml) : [0, 1, 0]
+          const ctrl = mid.map((v, i) => v + out[i] * len * 0.28)
+          for (let i = 0; i < N; i++) {
+            const t = i / (N - 1), u = 1 - t
+            pos.push(...[0, 1, 2].map((k) => u * u * a[k] + 2 * u * t * ctrl[k] + t * t * b[k])); ts.push(t)
+          }
+        }
         const g = new THREE.BufferGeometry()
         g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3))
         g.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(ts), 1))
@@ -218,8 +265,10 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       s.baseY = -(cy / h * 2 - 1) * halfH; s.halfH = halfH
       world.position.set((cx / w * 2 - 1) * halfW, s.baseY, 0)
       const scale = Math.min(ar.width, ar.height) * 0.6 / (h / (2 * halfH))
+      s.scale = scale
       world.scale.setScalar(scale)
       shared.uScale.value = scale
+      if (composer) { composer.setSize(w, h) }
       shared.uPx.value = (h * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)))
       shared.uNear.value = -(DIST - scale * 1.2); shared.uFar.value = -(DIST + scale * 1.4)
       s.dirty = true
@@ -260,7 +309,10 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       const k = Math.max(0, Math.min(1, s.scroll))
       world.position.y = s.baseY - k * s.halfH * 0.55
       shared.uFade.value = 1 - k * 0.85
-      for (const m of lineMats) m.opacity = m.userData.base * (1 - k)
+      const intro = Math.pow(shared.uIntro.value, 3)
+      for (const m of lineMats) m.opacity = m.userData.base * (1 - k) * intro
+      for (const g of s.glows) g.material.opacity = g.userData.base * (1 - k) * intro * (1 + 0.15 * Math.sin(shared.uTime.value * 0.6 + g.position.x * 5))
+      world.scale.setScalar(s.scale * s.zoom.v); shared.uScale.value = s.scale * s.zoom.v
       spin.rotation.set(s.rx + s.par.y * 0.12 + k * 0.5, s.ry + s.par.x * 0.18, 0)
       rings[0].rotation.y += moving ? dt * 0.05 : 0
       const q = s.query, lk = s.lk.v
@@ -273,7 +325,7 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       queryPoint.geometry.attributes.aSize.array[0] = 0.24 * s.qs.v
       queryPoint.geometry.attributes.aSize.needsUpdate = true
       beamUniforms.uProgress.value = lk
-      renderer.render(scene, camera)
+      if (composer) composer.render(); else renderer.render(scene, camera)
 
       // Labels.
       for (const el of labels.values()) el.dataset.used = ''
@@ -391,7 +443,8 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       anchor.removeEventListener('pointerup', up); anchor.removeEventListener('pointercancel', up); anchor.removeEventListener('pointerleave', leave)
       window.removeEventListener('pointermove', parallax)
       window.removeEventListener('scroll', onScroll)
-      gsap.killTweensOf([s, s.qs, s.lk, shared.uIntro, shared.uStream])
+      gsap.killTweensOf([s, s.qs, s.lk, s.zoom, shared.uIntro, shared.uStream])
+      composer?.dispose(); hazeTexture.dispose()
       scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() })
       renderer.dispose()
       labelRoot.textContent = ''
