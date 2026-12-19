@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import gsap from 'gsap'
 import { prefersReducedMotion } from '../lib/ask.js'
@@ -13,35 +13,42 @@ import { prefersReducedMotion } from '../lib/ask.js'
 const INK = new THREE.Color('#F2F0EA')
 const AMBER = new THREE.Color('#FFB84D')
 const FOV = 35, DIST = 9
+// A soft tint per cluster, so related passages read as a group.
+const TINTS = { career: '#A9C8FF', projects: '#B4F0C6', skills: '#F3C6A5', education: '#E9E29C', about: '#F2F0EA' }
+const tint = (cluster) => TINTS[cluster] || '#F2F0EA'
 
 const POINT_VERT = /* glsl */ `
   attribute float aSize;
   attribute float aHit;
   attribute float aSeed;
-  uniform float uPx, uScale, uIntro, uTime, uNear, uFar;
+  attribute vec3 aColor;
+  uniform float uPx, uScale, uIntro, uTime, uNear, uFar, uStream;
   varying float vHit;
+  varying vec3 vColor;
   varying float vFade;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float appear = clamp(uIntro * 1.7 - aSeed * 0.7, 0.0, 1.0);
-    float twinkle = 1.0 + 0.1 * sin(uTime * 1.6 + aSeed * 40.0);
+    float twinkle = 1.0 + 0.1 * sin(uTime * 1.6 + aSeed * 40.0) + 0.3 * aHit * uStream * sin(uTime * 7.0 + aSeed * 30.0);
     gl_PointSize = aSize * uScale * (1.0 + 0.35 * aHit) * twinkle * appear * uPx / -mv.z;
     vFade = mix(0.3, 1.0, smoothstep(uFar, uNear, mv.z));
     vHit = aHit;
+    vColor = aColor;
     gl_Position = projectionMatrix * mv;
   }
 `
 const POINT_FRAG = /* glsl */ `
-  uniform vec3 uInk, uAmber;
-  uniform float uAlpha;
+  uniform vec3 uAmber;
+  uniform float uAlpha, uFade;
   varying float vHit;
   varying float vFade;
+  varying vec3 vColor;
   void main() {
     float d = length(gl_PointCoord - 0.5);
     float core = smoothstep(0.15, 0.09, d);
     float halo = pow(max(0.0, 1.0 - d * 2.0), 2.4) * 0.55;
-    vec3 c = mix(uInk, uAmber, vHit);
-    gl_FragColor = vec4(c * (core + halo) * vFade * uAlpha, 1.0);
+    vec3 c = mix(vColor, uAmber, vHit);
+    gl_FragColor = vec4(c * (core + halo) * vFade * uAlpha * uFade, 1.0);
   }
 `
 const BEAM_VERT = /* glsl */ `
@@ -57,19 +64,22 @@ const BEAM_VERT = /* glsl */ `
 `
 const BEAM_FRAG = /* glsl */ `
   uniform vec3 uAmber;
-  uniform float uProgress, uTime;
+  uniform float uProgress, uTime, uFade, uStream;
   varying float vT;
   void main() {
     if (vT > uProgress) discard;
     float d = length(gl_PointCoord - 0.5);
     float glow = pow(max(0.0, 1.0 - d * 2.0), 2.0);
     float pulse = pow(0.5 + 0.5 * sin((vT - uTime * 0.55) * 9.0), 8.0);
-    gl_FragColor = vec4(uAmber * glow * (0.22 + 1.0 * pulse), 1.0);
+    gl_FragColor = vec4(uAmber * glow * (0.22 + (1.0 + 0.9 * uStream) * pulse) * uFade, 1.0);
   }
 `
 
-function pointsGeometry(positions, sizes) {
+function pointsGeometry(positions, sizes, colors) {
   const n = sizes.length, g = new THREE.BufferGeometry()
+  const col = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { const c = colors ? colors[i] : INK; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b }
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3))
   g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(sizes), 1))
   g.setAttribute('aHit', new THREE.BufferAttribute(new Float32Array(n), 1))
@@ -77,13 +87,17 @@ function pointsGeometry(positions, sizes) {
   return g
 }
 
-export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsupported }) {
+export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef, onUnsupported }) {
   const canvasRef = useRef(null)
   const labelsRef = useRef(null)
+  const cardRef = useRef(null)
   const api = useRef(null)
+  const [selected, setSelected] = useState(null)
 
   useEffect(() => { api.current?.setChunks(chunks) }, [chunks])
   useEffect(() => { api.current?.setQuery(query) }, [query])
+  useEffect(() => { api.current?.setStreaming(streaming) }, [streaming])
+  useEffect(() => { api.current?.setSelected(selected) }, [selected])
 
   useEffect(() => {
     const top = topRef.current, anchor = anchorRef.current, canvas = canvasRef.current, labelRoot = labelsRef.current
@@ -99,14 +113,18 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
     const world = new THREE.Group(), spin = new THREE.Group()
     scene.add(world); world.add(spin)
 
-    const shared = { uPx: { value: 1 }, uScale: { value: 1 }, uIntro: { value: 0 }, uTime: { value: 0 }, uNear: { value: -7 }, uFar: { value: -11 }, uInk: { value: INK }, uAmber: { value: AMBER } }
+    const shared = { uPx: { value: 1 }, uScale: { value: 1 }, uIntro: { value: 0 }, uTime: { value: 0 }, uNear: { value: -7 }, uFar: { value: -11 }, uAmber: { value: AMBER }, uStream: { value: 0 }, uFade: { value: 1 } }
     const pointMat = (alpha) => new THREE.ShaderMaterial({
       vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, uniforms: { ...shared, uAlpha: { value: alpha } },
       blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
     })
-    const beamUniforms = { uPx: shared.uPx, uScale: shared.uScale, uTime: shared.uTime, uAmber: shared.uAmber, uProgress: { value: 0 } }
+    const beamUniforms = { uPx: shared.uPx, uScale: shared.uScale, uTime: shared.uTime, uAmber: shared.uAmber, uFade: shared.uFade, uStream: shared.uStream, uProgress: { value: 0 } }
     const beamMat = new THREE.ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, uniforms: beamUniforms, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true })
-    const lineMat = (opacity) => new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })
+    const lineMats = []
+    const lineMat = (opacity) => {
+      const m = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })
+      m.userData.base = opacity; lineMats.push(m); return m
+    }
 
     // Atmosphere: fine dust and two faint orbit rings.
     let seed = 7
@@ -130,7 +148,7 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
     const s = {
       chunks: [], query: null, passages: null, links: null, beams: null,
       ry: 0.5, rx: 0.22, vy: 0, drag: null, hold: 0, par: { x: 0, y: 0 }, parTo: { x: 0, y: 0 }, pointer: null,
-      qs: { v: 0 }, lk: { v: 0 }, w: 1, h: 1, visible: true, dirty: true,
+      qs: { v: 0 }, lk: { v: 0 }, w: 1, h: 1, visible: true, dirty: true, baseY: 0, halfH: 1, scroll: 0, selected: null, press: null,
     }
     const still = () => prefersReducedMotion()
     const queryPoint = new THREE.Points(pointsGeometry([0, 0, 0], [0.24]), pointMat(1))
@@ -143,7 +161,7 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       s.chunks = chunks || []
       for (const key of ['passages', 'links']) if (s[key]) { spin.remove(s[key]); s[key].geometry.dispose(); s[key] = null }
       if (!s.chunks.length) return
-      s.passages = new THREE.Points(pointsGeometry(s.chunks.flatMap((c) => c.p), s.chunks.map(() => 0.17)), pointMat(1))
+      s.passages = new THREE.Points(pointsGeometry(s.chunks.flatMap((c) => c.p), s.chunks.map(() => 0.17), s.chunks.map((c) => new THREE.Color(tint(c.cluster)).lerp(INK, 0.35))), pointMat(1))
       // Constellation lines: each passage to its two nearest neighbours.
       const seg = [], seen = new Set()
       s.chunks.forEach((a, i) => {
@@ -172,7 +190,7 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
         const target = Math.atan2(-query.p[0], query.p[2]) - 0.3
         const delta = ((target - s.ry + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI
         gsap.to(s, { ry: s.ry + delta, rx: 0.18, duration: d(1.4), ease: 'power3.inOut', overwrite: true })
-        s.vy = 0; s.hold = 5
+        s.vy = 0; s.hold = 5; s.pingAt = performance.now()
       }
       const hits = (query.hits || []).map((h) => s.chunks.find((c) => c.id === h.id)).filter(Boolean)
       if (hits.length) {
@@ -197,7 +215,8 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       camera.aspect = w / h; camera.updateProjectionMatrix()
       const halfH = DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), halfW = halfH * camera.aspect
       const cx = ar.left - tr.left + ar.width / 2, cy = ar.top - tr.top + ar.height * 0.44
-      world.position.set((cx / w * 2 - 1) * halfW, -(cy / h * 2 - 1) * halfH, 0)
+      s.baseY = -(cy / h * 2 - 1) * halfH; s.halfH = halfH
+      world.position.set((cx / w * 2 - 1) * halfW, s.baseY, 0)
       const scale = Math.min(ar.width, ar.height) * 0.6 / (h / (2 * halfH))
       world.scale.setScalar(scale)
       shared.uScale.value = scale
@@ -237,7 +256,12 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       } else if (!s.dirty) return
       s.dirty = false
 
-      spin.rotation.set(s.rx + s.par.y * 0.12, s.ry + s.par.x * 0.18, 0)
+      // As the page scrolls away the cloud lags behind, tilts and dims.
+      const k = Math.max(0, Math.min(1, s.scroll))
+      world.position.y = s.baseY - k * s.halfH * 0.55
+      shared.uFade.value = 1 - k * 0.85
+      for (const m of lineMats) m.opacity = m.userData.base * (1 - k)
+      spin.rotation.set(s.rx + s.par.y * 0.12 + k * 0.5, s.ry + s.par.x * 0.18, 0)
       rings[0].rotation.y += moving ? dt * 0.05 : 0
       const q = s.query, lk = s.lk.v
       if (s.passages) {
@@ -257,7 +281,8 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       for (const c of s.chunks) { const g = groups[c.cluster] || (groups[c.cluster] = { n: 0, p: [0, 0, 0] }); g.n++; for (let i = 0; i < 3; i++) g.p[i] += c.p[i] }
       for (const [name, g] of Object.entries(groups)) {
         const p = screen([g.p[0] / g.n, g.p[1] / g.n + 0.34, g.p[2] / g.n])
-        place(label('c:' + name, 'lbl lbl-cluster'), p.x, p.y, name, 0.85)
+        const el = label('c:' + name, 'lbl lbl-cluster'); el.style.color = tint(name)
+        place(el, p.x, p.y, name, 0.8 * (1 - k))
       }
       const placed = []
       if (q) {
@@ -270,7 +295,13 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
             // Nudge down until it clears labels already placed.
             for (let guard = 0; guard < 8 && placed.some((o) => Math.abs(o.y - y) < 20 && Math.abs(o.x - x) < 190); guard++) y += 20
             placed.push({ x, y })
-            place(label('h:' + it.c.id, 'lbl lbl-hit'), Math.min(x, s.w - 200), y, `${it.c.label}  ${it.h.score.toFixed(2)}`)
+            x = Math.min(x, s.w - 200)
+            place(label('h:' + it.c.id, 'lbl lbl-hit'), x, y, `${it.c.label}  ${it.h.score.toFixed(2)}`)
+            // A hairline from the passage to its label.
+            const dx = x - it.at.x, dy = y + 9 - it.at.y, line = label('l:' + it.c.id, 'lbl-line')
+            line.style.width = `${Math.hypot(dx, dy)}px`
+            line.style.transform = `translate(${it.at.x}px, ${it.at.y}px) rotate(${Math.atan2(dy, dx)}rad)`
+            line.style.opacity = '1'
           }
         }
         if (q.searched && (!q.hits || !q.hits.length) && lk > 0) {
@@ -280,6 +311,27 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
           el.style.opacity = '1'
           if (lk > 0.9) place(label('none-text', 'lbl lbl-hit'), Q.x - 30, Q.y + 84, 'no match')
         }
+      }
+      if (q && s.pingAt) {
+        const age = (performance.now() - s.pingAt) / 900
+        if (age < 1) {
+          const Q = screen(q.p), el = label('ping', 'lbl-ping'), size = 20 + 180 * age
+          el.style.width = el.style.height = `${size}px`
+          el.style.transform = `translate(${Q.x - size / 2}px, ${Q.y - size / 2}px)`
+          el.style.opacity = String(0.7 * (1 - age))
+        } else s.pingAt = 0
+      }
+      const sel = s.selected && s.chunks.find((c) => c.id === s.selected)
+      if (sel) {
+        const p = screen(sel.p), ring = label('sel', 'lbl-sel'), card = cardRef.current
+        ring.style.transform = `translate(${p.x - 13}px, ${p.y - 13}px)`; ring.style.opacity = '1'
+        if (card) {
+          const cw = card.offsetWidth, ch = card.offsetHeight
+          const x = p.x + 28 + cw > s.w - 12 ? p.x - 28 - cw : p.x + 28
+          const y = Math.max(12, Math.min(s.h - ch - 12, p.y - ch / 2))
+          card.style.transform = `translate(${Math.round(Math.max(12, x))}px, ${Math.round(y)}px)`
+        }
+        s.hold = Math.max(s.hold, 0.5)
       }
       if (s.pointer && !s.drag) {
         let best = null, bd = 20
@@ -294,7 +346,7 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
     gsap.ticker.add(tick)
 
     const topPoint = (e) => { const r = top.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
-    const down = (e) => { s.drag = { x: e.clientX, y: e.clientY }; s.vy = 0; anchor.style.cursor = 'grabbing'; anchor.setPointerCapture?.(e.pointerId) }
+    const down = (e) => { s.press = { x: e.clientX, y: e.clientY }; s.drag = { x: e.clientX, y: e.clientY }; s.vy = 0; anchor.style.cursor = 'grabbing'; anchor.setPointerCapture?.(e.pointerId) }
     const move = (e) => {
       s.pointer = topPoint(e)
       if (s.drag) {
@@ -305,17 +357,32 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       }
       s.dirty = true
     }
-    const up = () => { s.drag = null; anchor.style.cursor = 'grab' }
+    const up = (e) => {
+      // A press that did not move is a click: open the passage under it.
+      if (s.press && e && e.type === 'pointerup' && Math.hypot(e.clientX - s.press.x, e.clientY - s.press.y) < 5) {
+        const at = topPoint(e)
+        let best = null, bd = 24
+        for (const c of s.chunks) { const p = screen(c.p), d = Math.hypot(p.x - at.x, p.y - at.y); if (d < bd) { bd = d; best = c } }
+        setSelected(best ? best.id : null)
+      }
+      s.press = null; s.drag = null; anchor.style.cursor = 'grab'
+    }
+    const onScroll = () => { s.scroll = window.scrollY / Math.max(1, top.offsetHeight * 0.8); s.dirty = true }
     const leave = () => { s.pointer = null; s.dirty = true }
     const parallax = (e) => { s.parTo = { x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 } }
     anchor.addEventListener('pointerdown', down); anchor.addEventListener('pointermove', move)
     anchor.addEventListener('pointerup', up); anchor.addEventListener('pointercancel', up); anchor.addEventListener('pointerleave', leave)
     window.addEventListener('pointermove', parallax, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll()
 
     const ro = new ResizeObserver(layout); ro.observe(top); ro.observe(anchor)
     const io = new IntersectionObserver(([entry]) => { s.visible = entry.isIntersecting; s.dirty = true }); io.observe(top)
     layout()
-    api.current = { setChunks, setQuery }
+    api.current = {
+      setChunks, setQuery,
+      setStreaming: (on) => gsap.to(shared.uStream, { value: on ? 1 : 0, duration: still() ? 0 : 0.6, onUpdate: () => { s.dirty = true } }),
+      setSelected: (id) => { s.selected = id; s.dirty = true },
+    }
 
     return () => {
       api.current = null
@@ -323,7 +390,8 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
       anchor.removeEventListener('pointerdown', down); anchor.removeEventListener('pointermove', move)
       anchor.removeEventListener('pointerup', up); anchor.removeEventListener('pointercancel', up); anchor.removeEventListener('pointerleave', leave)
       window.removeEventListener('pointermove', parallax)
-      gsap.killTweensOf([s, s.qs, s.lk, shared.uIntro])
+      window.removeEventListener('scroll', onScroll)
+      gsap.killTweensOf([s, s.qs, s.lk, shared.uIntro, shared.uStream])
       scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() })
       renderer.dispose()
       labelRoot.textContent = ''
@@ -338,6 +406,18 @@ export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsuppo
     <>
       <canvas ref={canvasRef} className="cloud-canvas" aria-hidden="true" />
       <div ref={labelsRef} className="cloud-labels" aria-hidden="true" />
+      {(() => {
+        const c = selected && chunks.find((x) => x.id === selected)
+        if (!c) return null
+        return (
+          <aside ref={cardRef} className="cloud-card" aria-label="Passage">
+            <span className="mono" style={{ color: tint(c.cluster) }}>{c.id}</span>
+            <h3>{c.title}</h3>
+            <p>{c.text}</p>
+            <button type="button" className="more" onClick={() => setSelected(null)}>Close</button>
+          </aside>
+        )
+      })()}
     </>
   )
 }

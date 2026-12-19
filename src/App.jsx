@@ -132,7 +132,7 @@ export default function App() {
 
         {webgl && (
           <Suspense fallback={null}>
-            <IndexCloud chunks={chunks} query={query} topRef={topRef} anchorRef={anchorRef} onUnsupported={noWebgl} />
+            <IndexCloud chunks={chunks} query={query} streaming={busy} topRef={topRef} anchorRef={anchorRef} onUnsupported={noWebgl} />
           </Suspense>
         )}
       </div>
