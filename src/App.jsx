@@ -13,11 +13,27 @@ gsap.registerPlugin(ScrollTrigger)
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
+// Phones get a different page: no 3D map, and the chat lives behind a button.
+const PHONE = '(max-width: 760px)'
+function useIsPhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE), on = () => setPhone(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return phone
+}
+
 export default function App() {
   const rootRef = useRef(null)
   const topRef = useRef(null)
   const anchorRef = useRef(null)
   const [webgl, setWebgl] = useState(true)
+  const phone = useIsPhone()
+  const [chatOpen, setChatOpen] = useState(false)
+  const sheetRef = useRef(null)
+  const fabRef = useRef(null)
   const noWebgl = useCallback(() => setWebgl(false), [])
   const [chunks, setChunks] = useState([])
   const [info, setInfo] = useState(null)
@@ -45,6 +61,17 @@ export default function App() {
     }, rootRef)
     return () => ctx.revert()
   }, [])
+
+  // While the chat sheet is open on a phone, the page behind does not scroll,
+  // focus moves into the sheet, and it returns to the button on close.
+  useEffect(() => {
+    if (!phone || !chatOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    sheetRef.current?.querySelector('input')?.focus({ preventScroll: true })
+    const button = fabRef.current
+    return () => { document.body.style.overflow = prev; button?.focus({ preventScroll: true }) }
+  }, [phone, chatOpen])
 
   const send = useCallback(async (question) => {
     question = question.trim()
@@ -111,9 +138,11 @@ export default function App() {
 
         <section className="wrap hero">
           <p className="eyebrow" data-in>Software Engineer II · AI Focus, NextGear Capital</p>
-          <h1 data-in>Everything I&rsquo;ve done is in the index. Ask it, and watch it look.</h1>
+          <h1 data-in>Everything I&rsquo;ve done is in the index. Ask it{phone ? '' : ', and watch it look'}.</h1>
+          {phone && <button type="button" className="send hero-ask" onClick={() => setChatOpen(true)}>Ask about my work</button>}
         </section>
 
+        {!phone && (
         <section className="wrap ask" aria-label="Ask about Jacob">
           <div className="panel" data-in>
             <Chat turns={turns} busy={busy} budget={budget} onAsk={send} />
@@ -140,8 +169,9 @@ export default function App() {
             </div>
           )}
         </section>
+        )}
 
-        {webgl && (
+        {!phone && webgl && (
           <Suspense fallback={null}>
             <IndexCloud chunks={chunks} query={query} streaming={busy} topRef={topRef} anchorRef={anchorRef} onUnsupported={noWebgl} />
           </Suspense>
@@ -149,17 +179,47 @@ export default function App() {
       </div>
 
       <main>
+        {!phone && (
         <section className="wrap how" aria-label="How the chat works">
           <div data-rv><span className="mono accent">embed()</span><p>Each question is placed in the same space as an index of my own material. Every dot on the map is a real passage.</p></div>
           <div data-rv><span className="mono accent">search()</span><p>If nothing in the index is close enough, the agent declines before any model call is made.</p></div>
           <div data-rv><span className="mono accent">budget()</span><p>Every visitor has a daily token budget and a rate limit. When they run out, the agent stops and points to email.</p></div>
         </section>
+        )}
 
         <Position />
         <Earlier />
         <Projects />
       </main>
       <Footer />
+
+      {phone && (
+        <>
+          <button
+            type="button" ref={fabRef} className="fab" aria-label="Open chat" aria-expanded={chatOpen}
+            onClick={() => setChatOpen(true)} hidden={chatOpen}
+          >
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z" />
+              <path d="M8.5 11.5h7M8.5 14.5h4" />
+            </svg>
+          </button>
+          {chatOpen && (
+            <div className="sheet-backdrop" onClick={() => setChatOpen(false)}>
+              <div
+                className="sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-label="Ask about Jacob"
+                onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') setChatOpen(false) }}
+              >
+                <div className="sheet-bar">
+                  <span className="mono ink">Ask about Jacob</span>
+                  <button type="button" className="more" onClick={() => setChatOpen(false)}>Close</button>
+                </div>
+                <Chat turns={turns} busy={busy} budget={budget} onAsk={send} />
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }
