@@ -162,3 +162,7 @@ a.more { display: inline-flex; align-items: center; }
 @media (max-width: 760px) { .band > .wrap.position > .mono.accent { padding-top: 0; } }
 
 .sheet:focus { outline: none; }
+
+.row-links { display: flex; flex-wrap: wrap; gap: 4px 22px; font-family: var(--mono); font-size: 13px; color: var(--accent); }
+.row-links a { padding: 10px 0; }
+.row-links a:hover { color: var(--ink); }

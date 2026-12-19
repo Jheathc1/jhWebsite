@@ -2,7 +2,7 @@
 
 This website is one of Jacob's personal projects, built outside of work. Instead of only listing his background, it lets visitors ask questions and answers them from his own material, using a vector database, hybrid search and a small agent loop.
 
-His background is written as short passages, embedded with Voyage AI embeddings and stored in an Upstash Vector database. Claude Haiku writes the answers.
+His background is written as short passages, embedded with Voyage AI embeddings and stored in an Upstash Vector database. Claude Haiku writes the answers. The source code is public at github.com/Jheathc1/jhWebsite.
 
 ## What is built around the vector database: the structures behind the chat
 
