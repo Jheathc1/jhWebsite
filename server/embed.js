@@ -18,7 +18,7 @@ const ALSO = {
   contact: ['email', 'reach'], hire: ['email', 'reach'], built: ['project'], build: ['project'], projects: ['project'], software: ['career', 'path'],
 };
 
-function tokens(text) {
+export function tokens(text) {
   return text.toLowerCase().replace(/[^a-z0-9+#.\s-]/g, ' ').split(/[\s-]+/)
     .map((w) => w.replace(/^\.+|\.+$/g, ''))
     .filter((w) => w.length > 1 && !STOP.has(w))

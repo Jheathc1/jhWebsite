@@ -9,20 +9,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 for (const f of ['.env.local', '.env']) {
   if (existsSync(path.join(root, f))) process.loadEnvFile(path.join(root, f));
 }
-const { default: index } = await import('../server/data/index.js');
-const { embed, asQuery } = await import('../server/embed.js');
-const { search } = await import('../server/store.js');
+const { retrieve, index } = await import('../server/retrieve.js');
 const { floorFor, settings } = await import('../server/config.js');
 
 const questions = process.argv.slice(2);
 if (!questions.length) { console.log('Give one or more questions in quotes.'); process.exit(1); }
 const s = settings(), floor = floorFor(index.embedder, s.floor);
 // One embedding request for all questions, to stay inside provider rate limits.
-const { vectors } = await embed(questions.map(asQuery), 'query', index.embedder);
-for (let i = 0; i < questions.length; i++) {
-  console.log(`\n${questions[i]}`);
-  for (const h of await search(vectors[i], s.topK + 3, index)) {
-    console.log(`  ${h.score >= floor ? 'used ' : 'below'} ${h.score.toFixed(3)}  ${h.id}`);
+const { results, degraded } = await retrieve(questions);
+if (degraded) console.log('Embedding service unavailable: keyword search only.');
+for (const r of results) {
+  const scope = r.best >= floor ? 'in scope (similarity)' : r.strongKeyword ? 'in scope (keyword)' : 'out of scope';
+  console.log(`\n${r.query}   [${scope}, best similarity ${r.best.toFixed(3)}]`);
+  for (const h of r.ranked.slice(0, s.topK + 3)) {
+    console.log(`  ${h.score === null ? '  -  ' : h.score.toFixed(3)}  ${h.keyword ? 'kw' : '  '}  ${h.id}`);
   }
 }
-console.log(`\nFloor ${floor}, top ${s.topK} above it are sent to the model.`);
+console.log(`\nRanked by vector and keyword search combined. "kw" marks a keyword match. The top ${s.topK} go to the model first.`);

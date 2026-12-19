@@ -97,7 +97,7 @@ export default function IndexMap({ chunks, query }) {
           if (lk > 0.95) {
             ctx.fillStyle = AMBER; ctx.beginPath(); ctx.arc(p.x, p.y, 5 * p.f, 0, 6.283); ctx.fill()
             const score = q.hits.find((hit) => hit.id === p.c.id).score
-            label(`${p.c.label}  ${score.toFixed(2)}`, p)
+            label(score === null || score === undefined ? p.c.label : `${p.c.label}  ${score.toFixed(2)}`, p)
           }
         }
         if (q.searched && !hits.length && lk > 0) {

@@ -11,9 +11,7 @@ for (const f of ['.env.local', '.env']) {
   if (existsSync(path.join(root, f))) process.loadEnvFile(path.join(root, f));
 }
 
-const { default: index } = await import('../server/data/index.js');
-const { embed, asQuery } = await import('../server/embed.js');
-const { search } = await import('../server/store.js');
+const { retrieve, index } = await import('../server/retrieve.js');
 const { floorFor, settings } = await import('../server/config.js');
 
 const onTopic = [
@@ -30,26 +28,26 @@ const offTopic = [
 
 // One embedding request for every question, to stay inside provider rate limits.
 const all = [...onTopic, ...offTopic];
-const { vectors } = await embed(all.map(asQuery), 'query', index.embedder);
-const tops = new Map();
-for (let i = 0; i < all.length; i++) tops.set(all[i], (await search(vectors[i], 1, index))[0]);
-const top = async (question) => tops.get(question);
+const { results } = await retrieve(all);
+const byQuestion = new Map(results.map((r) => [r.query, r]));
 
 const floor = floorFor(index.embedder, settings().floor);
-console.log(`Embedder: ${index.embedder}   current floor: ${floor}\n`);
+console.log(`Embedder: ${index.embedder}   similarity floor: ${floor}`);
+console.log('A question is in scope when its best similarity clears the floor, or a keyword match is strong.\n');
 const scores = { on: [], off: [] };
+let wrong = 0;
 for (const [name, list] of [['on', onTopic], ['off', offTopic]]) {
   console.log(name === 'on' ? 'About Jacob (should pass):' : '\nNot about Jacob (should be refused):');
   for (const q of list) {
-    const hit = await top(q);
-    scores[name].push(hit.score);
-    const pass = hit.score >= floor;
+    const r = byQuestion.get(q);
+    scores[name].push(r.best);
+    const pass = r.best >= floor || r.strongKeyword;
     const right = name === 'on' ? pass : !pass;
-    console.log(`  ${right ? 'ok  ' : 'MISS'} ${hit.score.toFixed(3)}  ${q}  ->  ${hit.id}`);
+    if (!right) wrong++;
+    const why = r.best >= floor ? 'similarity' : r.strongKeyword ? 'keyword' : 'neither';
+    console.log(`  ${right ? 'ok  ' : 'MISS'} ${r.best.toFixed(3)}  ${why.padEnd(10)}  ${q}  ->  ${r.ranked[0] ? r.ranked[0].id : '-'}`);
   }
 }
 const minOn = Math.min(...scores.on), maxOff = Math.max(...scores.off);
-console.log(`\nLowest on-topic score ${minOn.toFixed(3)}, highest off-topic score ${maxOff.toFixed(3)}.`);
-console.log(minOn > maxOff
-  ? `They separate cleanly. Suggested SIM_FLOOR: ${((minOn + maxOff) / 2).toFixed(2)}`
-  : 'They overlap, so no single floor separates them. The model\'s own scope rule covers what the floor lets through.');
+console.log(`\n${wrong} of ${all.length} judged wrongly by the free gate. Off-topic questions that pass it are still declined by the model's own scope rule.`);
+console.log(`Lowest on-topic similarity ${minOn.toFixed(3)}, highest off-topic ${maxOff.toFixed(3)}.`);

@@ -12,7 +12,12 @@ export function settings() {
     model: process.env.CHAT_MODEL || 'claude-opus-5-5',
     effort: process.env.CHAT_EFFORT || 'low',
     // Enough room for the model's thinking plus a short answer.
-    maxOutputTokens: num('CHAT_MAX_TOKENS', 1024),
+    maxOutputTokens: num('CHAT_MAX_TOKENS', 1500),
+    // 'agent': the model starts from the best passages and can search again or
+    // open passages itself. 'full': the model is given every passage up front.
+    answerMode: process.env.ANSWER_MODE === 'full' ? 'full' : 'agent',
+    // How many rounds of tool calls the model may make before it must answer.
+    maxToolRounds: num('MAX_TOOL_ROUNDS', 3),
     embedModel: process.env.EMBED_MODEL || 'voyage-3.5-lite',
     topK: num('TOP_K', 5),
     // Cosine-similarity floor. Below it, the question is treated as out of
@@ -23,8 +28,8 @@ export function settings() {
     // Abuse and cost limits.
     questionsPerWindow: num('RATE_QUESTIONS', 8),
     windowSeconds: num('RATE_WINDOW_SECONDS', 600),
-    visitorDailyTokens: num('VISITOR_DAILY_TOKENS', 20000),
-    globalDailyTokens: num('GLOBAL_DAILY_TOKENS', 400000),
+    visitorDailyTokens: num('VISITOR_DAILY_TOKENS', 60000),
+    globalDailyTokens: num('GLOBAL_DAILY_TOKENS', 800000),
     allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
   };
 }
@@ -41,5 +46,7 @@ export function available() {
 // Default floors differ because the two embedders score very differently.
 export function floorFor(embedder, configured) {
   if (configured !== null && Number.isFinite(configured)) return configured;
-  return embedder.startsWith('voyage') ? 0.41 : 0.12;
+  // Kept low on purpose: it only turns away questions that are plainly
+  // unrelated. Borderline ones go to the model, which applies the scope rule.
+  return embedder.startsWith('voyage') ? 0.36 : 0.12;
 }

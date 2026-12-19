@@ -348,7 +348,7 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
             for (let guard = 0; guard < 8 && placed.some((o) => Math.abs(o.y - y) < 20 && Math.abs(o.x - x) < 190); guard++) y += 20
             placed.push({ x, y })
             x = Math.min(x, s.w - 200)
-            place(label('h:' + it.c.id, 'lbl lbl-hit'), x, y, `${it.c.label}  ${it.h.score.toFixed(2)}`)
+            place(label('h:' + it.c.id, 'lbl lbl-hit'), x, y, it.h.score === null || it.h.score === undefined ? it.c.label : `${it.c.label}  ${it.h.score.toFixed(2)}`)
             // A hairline from the passage to its label.
             const dx = x - it.at.x, dy = y + 9 - it.at.y, line = label('l:' + it.c.id, 'lbl-line')
             line.style.width = `${Math.hypot(dx, dy)}px`

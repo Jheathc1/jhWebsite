@@ -64,10 +64,20 @@ export default function App() {
           step('embed()', 'question placed in the index')
           setQuery({ key: id, p: ev.point, hits: [], searched: false })
         } else if (ev.type === 'search') {
-          if (ev.hits.length) step('search()', `${plural(ev.hits.length, 'passage')} above the ${ev.floor} floor`)
+          if (ev.hits.length) step('search()', `${plural(ev.hits.length, 'passage')} by similarity and keyword`)
           else step('search()', `best match ${ev.best.toFixed(2)}, below the ${ev.floor} floor. No model call made`, true)
           patch((t) => ({ ...t, sources: ev.hits }))
           setQuery((q) => (q && q.key === id ? { ...q, hits: ev.hits, searched: true } : q))
+        } else if (ev.type === 'tool') {
+          // The model chose to look further: show what it did and add what it found.
+          if (ev.name === 'search') step('search()', `${ev.queries.map((q) => `"${q}"`).join(', ')}  →  ${ev.hits.length ? plural(ev.hits.length, 'more passage') : 'nothing new'}${ev.keywordOnly ? ' (keyword only)' : ''}`)
+          else step('read()', ev.id)
+          if (ev.hits.length) {
+            patch((t) => ({ ...t, sources: [...t.sources, ...ev.hits.filter((h) => !t.sources.some((x) => x.id === h.id))] }))
+            setQuery((q) => (q && q.key === id ? { ...q, hits: [...q.hits, ...ev.hits.filter((h) => !q.hits.some((x) => x.id === h.id))] } : q))
+          }
+        } else if (ev.type === 'reset') {
+          patch((t) => ({ ...t, answer: '' }))
         } else if (ev.type === 'delta') {
           patch((t) => ({ ...t, answer: t.answer + ev.text }))
         } else if (ev.type === 'closed') {
