@@ -93,8 +93,8 @@ export default function App() {
           <span data-in>Jacob Heathcoat</span>
           <nav data-in aria-label="Primary">
             <a href="#now">Read instead</a>
-            <a href="https://github.com/Jheathc1">GitHub</a>
-            <a href="https://linkedin.com/in/jacob-heathcoat">LinkedIn</a>
+            <a href="https://github.com/Jheathc1" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://www.linkedin.com/in/jacob-heathcoat-3b1627343/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
           </nav>
         </header>
 
