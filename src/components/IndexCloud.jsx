@@ -17,7 +17,7 @@ const INK = new THREE.Color('#F2F0EA')
 const AMBER = new THREE.Color('#FFB84D')
 const FOV = 35, DIST = 9
 // A soft tint per cluster, so related passages read as a group.
-const TINTS = { career: '#A9C8FF', projects: '#B4F0C6', skills: '#F3C6A5', education: '#E9E29C', about: '#F2F0EA' }
+const TINTS = { career: '#A9C8FF', projects: '#B4F0C6', skills: '#F3C6A5', education: '#E9E29C', about: '#F2F0EA', agents: '#F2B8D4' }
 const tint = (cluster) => TINTS[cluster] || '#F2F0EA'
 
 const POINT_VERT = /* glsl */ `

@@ -41,5 +41,5 @@ export function available() {
 // Default floors differ because the two embedders score very differently.
 export function floorFor(embedder, configured) {
   if (configured !== null && Number.isFinite(configured)) return configured;
-  return embedder.startsWith('voyage') ? 0.4 : 0.12;
+  return embedder.startsWith('voyage') ? 0.41 : 0.12;
 }
