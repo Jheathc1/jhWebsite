@@ -1,305 +1,154 @@
-import React, { useRef, useEffect, useState } from "react";
-import Lenis from '@studio-freight/lenis'
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import "./styles/App.css";
-import portPhoto from "./assets/portPhoto.jpeg";
-import { GitHub, Linkedin, Mail, FileText } from "react-feather";
-import resumePDF from "./assets/jacob_heathcoat_resume.pdf";
-import PDFViewer from "./components/PDFViewer";
-import CareerSection from "./components/CareerSection";
-import SkillsSection from "./components/SkillsSection";
-import RaindropTransition from "./components/RaindropTransition";
-import Footer from "./components/Footer";
-import ProjectsSection from "./components/ProjectCard";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import IndexMap from './components/IndexMap.jsx'
+import Chat from './components/Chat.jsx'
+import { Position, Earlier, Projects, Footer } from './components/Sections.jsx'
+import { ask, prefersReducedMotion } from './lib/ask.js'
 
-// Register GSAP plugins
-gsap.registerPlugin(ScrollTrigger);
+// three.js is loaded on its own so it does not delay the first paint.
+const IndexCloud = lazy(() => import('./components/IndexCloud.jsx'))
 
-const App = () => {
-  const gridRef = useRef(null);
-  const contentRef = useRef(null);
-  const gradientTextRef = useRef(null);
-  const orbGlowRef = useRef(null);
-  const orbInnerRef = useRef(null);
-  const [isOrbActive, setIsOrbActive] = useState(true);
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [isPDFOpen, setIsPDFOpen] = useState(false);
+gsap.registerPlugin(ScrollTrigger)
 
-  const gradients = [
-    { from: "#FF6B6B", to: "#4ECDC4" },
-    { from: "#A78BFA", to: "#EC4899" },
-    { from: "#60A5FA", to: "#34D399" },
-    { from: "#F59E0B", to: "#EC4899" },
-  ];
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-  // Initialize Lenis smooth scroll
-  useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      direction: 'vertical',
-      smooth: true,
-      smoothTouch: false,
-      touchMultiplier: 2,
-    });
-
-    function raf(time) {
-      lenis.raf(time);
-      requestAnimationFrame(raf);
-    }
-
-    requestAnimationFrame(raf);
-
-    // Integrate Lenis with GSAP ScrollTrigger
-    lenis.on('scroll', ScrollTrigger.update);
-
-    gsap.ticker.add((time) => {
-      lenis.raf(time * 1000);
-    });
-
-    return () => {
-      lenis.destroy();
-      gsap.ticker.remove(lenis.raf);
-    };
-  }, []);
+export default function App() {
+  const rootRef = useRef(null)
+  const topRef = useRef(null)
+  const anchorRef = useRef(null)
+  const [webgl, setWebgl] = useState(true)
+  const noWebgl = useCallback(() => setWebgl(false), [])
+  const [chunks, setChunks] = useState([])
+  const [info, setInfo] = useState(null)
+  const [turns, setTurns] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [budget, setBudget] = useState(null)
+  const [query, setQuery] = useState(null)
+  const turnId = useRef(0)
 
   useEffect(() => {
-    setIsLoaded(true);
-    const grid = gridRef.current;
-    const content = contentRef.current;
-    const gradientText = gradientTextRef.current;
+    fetch('/index-map.json').then((r) => r.json()).then((d) => setChunks(d.chunks)).catch(() => setChunks([]))
+    fetch('/api/info').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) { setInfo(d); setBudget((b) => b || { used: 0, limit: d.budget }) } }).catch(() => {})
+  }, [])
 
-    // Initial animation
-    gsap.fromTo(
-      content,
-      { opacity: 0, y: 20 },
-      { opacity: 1, y: 0, duration: 1, ease: "power3.out" }
-    );
+  // Entrance and scroll reveals.
+  useEffect(() => {
+    if (prefersReducedMotion()) return
+    const ctx = gsap.context(() => {
+      gsap.from('[data-in]', { y: 20, autoAlpha: 0, duration: 0.9, ease: 'power3.out', stagger: 0.1 })
+      gsap.set('[data-rv]', { y: 28, autoAlpha: 0 })
+      ScrollTrigger.batch('[data-rv]', {
+        start: 'top 88%', once: true,
+        onEnter: (els) => gsap.to(els, { y: 0, autoAlpha: 1, duration: 0.8, ease: 'power3.out', stagger: 0.07 }),
+      })
+    }, rootRef)
+    return () => ctx.revert()
+  }, [])
 
-    const handleMouseMove = (e) => {
-      const rect = grid.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width) * 100;
-      const y = ((e.clientY - rect.top) / rect.height) * 100;
+  const send = useCallback(async (question) => {
+    question = question.trim()
+    if (!question || busy) return
+    const id = ++turnId.current
+    const history = turns.filter((t) => t.answer && !t.closed).slice(-2)
+      .flatMap((t) => [{ role: 'user', content: t.question }, { role: 'assistant', content: t.answer }])
+    const patch = (fn) => setTurns((all) => all.map((t) => (t.id === id ? fn(t) : t)))
+    const step = (name, text, warn) => patch((t) => ({ ...t, steps: [...t.steps, { name, text, warn }] }))
 
-      gsap.to(grid, {
-        "--mouse-x": `${x}%`,
-        "--mouse-y": `${y}%`,
-        "--gradient-angle": `${Math.atan2(y - 50, x - 50) * (180 / Math.PI)}deg`,
-        duration: 0.5,
-        ease: "power2.out",
-      });
-
-      if (gradientText) {
-        const gradientAngle = Math.atan2(y - 50, x - 50) * (180 / Math.PI);
-        gsap.to(gradientText, {
-          "--gradient-angle": `${gradientAngle}deg`,
-          duration: 0.5,
-          ease: "power2.out",
-        });
+    setBusy(true)
+    setTurns((all) => [...all, { id, question, steps: [], sources: [], answer: '', pending: true }])
+    try {
+      for await (const ev of ask(question, history)) {
+        if (ev.budget) setBudget(ev.budget)
+        if (ev.type === 'embed') {
+          step('embed()', 'question placed in the index')
+          setQuery({ key: id, p: ev.point, hits: [], searched: false })
+        } else if (ev.type === 'search') {
+          if (ev.hits.length) step('search()', `${plural(ev.hits.length, 'passage')} above the ${ev.floor} floor`)
+          else step('search()', `best match ${ev.best.toFixed(2)}, below the ${ev.floor} floor. No model call made`, true)
+          patch((t) => ({ ...t, sources: ev.hits }))
+          setQuery((q) => (q && q.key === id ? { ...q, hits: ev.hits, searched: true } : q))
+        } else if (ev.type === 'delta') {
+          patch((t) => ({ ...t, answer: t.answer + ev.text }))
+        } else if (ev.type === 'closed') {
+          if (ev.reason === 'rate' || ev.reason === 'budget' || ev.reason === 'site') step('guard()', 'limit reached. No model call made', true)
+          patch((t) => ({ ...t, answer: ev.text, closed: true, pending: false }))
+        } else if (ev.type === 'done') {
+          step('done', ev.model ? `${plural(ev.tokens, 'token')} · ${ev.model}` : 'demo mode: quoted the best passage, no model call')
+          patch((t) => ({ ...t, pending: false }))
+        }
       }
-    };
-
-    const handleMouseLeave = () => {
-      gsap.to(grid, {
-        "--mouse-x": "50%",
-        "--mouse-y": "50%",
-        "--gradient-angle": "0deg",
-        duration: 0.6,
-        ease: "power2.out",
-      });
-
-      if (gradientText) {
-        gsap.to(gradientText, {
-          "--gradient-angle": "0deg",
-          duration: 0.6,
-          ease: "power2.out",
-        });
-      }
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseleave", handleMouseLeave);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseleave", handleMouseLeave);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (orbGlowRef.current && orbInnerRef.current) {
-      // glow effect
-      gsap.to(orbGlowRef.current, {
-        background: isOrbActive
-          ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
-          : "rgb(75, 85, 99)",
-        opacity: isOrbActive ? 0.5 : 0,
-        scale: isOrbActive ? 1 : 0.95,
-        duration: 1,
-        ease: "power2.inOut",
-      });
-
-      // inner orb
-      gsap.to(orbInnerRef.current, {
-        background: isOrbActive
-          ? "linear-gradient(to right, rgb(192, 132, 252), rgb(236, 72, 153))"
-          : "rgb(55, 65, 81)",
-        scale: isOrbActive ? 1 : 0.95,
-        duration: 1,
-        ease: "power2.inOut",
-      });
+    } catch {
+      patch((t) => ({ ...t, answer: 'Something went wrong. Please try again.', closed: true }))
+    } finally {
+      patch((t) => ({ ...t, pending: false }))
+      setBusy(false)
     }
-  }, [isOrbActive]);
+  }, [busy, turns])
 
   return (
-    <div className="min-h-screen w-full relative bg-gray-900 text-white overflow-x-hidden">
-      {/* Fixed background elements */}
-      <PDFViewer
-        isOpen={isPDFOpen}
-        onClose={() => setIsPDFOpen(false)}
-        pdfUrl={resumePDF}
-      />
-      <div className="fixed inset-0">
-        {/* Grid with mouse interaction */}
-        <div
-          ref={gridRef}
-          className="absolute inset-0 bg-grid opacity-90 transition-opacity duration-500 z-0"
-          style={{
-            backgroundImage: `
-              linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
-              linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px)
-            `,
-            backgroundSize: "40px 40px",
-            mask: "radial-gradient(circle at var(--mouse-x) var(--mouse-y), black 20%, transparent 60%)",
-            WebkitMask:
-              "radial-gradient(circle at var(--mouse-x) var(--mouse-y), black 20%, transparent 60%)",
-          }}
-        />
+    <div className="site" ref={rootRef}>
+      <div className="top" ref={topRef}>
+        <header className="wrap nav">
+          <span data-in>Jacob Heathcoat</span>
+          <nav data-in aria-label="Primary">
+            <a href="#now">Read instead</a>
+            <a href="https://github.com/Jheathc1">GitHub</a>
+            <a href="https://linkedin.com/in/jacob-heathcoat">LinkedIn</a>
+          </nav>
+        </header>
 
-        {/* Background gradient */}
-        <div
-          className="absolute inset-0 opacity-30 z-0"
-          style={{
-            background: `linear-gradient(var(--gradient-angle, 0deg), 
-              rgba(147, 51, 234, 0.5),
-              rgba(59, 130, 246, 0.5),
-              rgba(236, 72, 153, 0.5)
-            )`,
-          }}
-        />
-      </div>
+        <section className="wrap hero">
+          <p className="eyebrow" data-in>Software Engineer II · AI Tech, NextGear Capital</p>
+          <h1 data-in>Everything I&rsquo;ve done is in the index. Ask it, and watch it look.</h1>
+        </section>
 
-      {/* Scrollable content */}
-      <div className="relative z-10">
-{/* Hero Section */}
-<div
-  ref={contentRef}
-  className={`container mx-auto px-6 py-32 transition-opacity duration-500 ${
-    isLoaded ? "opacity-100" : "opacity-0"
-  }`}
->
-  <div className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-16 max-w-6xl mx-auto">
-    {/* Text Content - Will appear first on mobile */}
-    <div className="flex-1 text-center md:text-left space-y-8 order-first md:order-last">
-      <div className="space-y-4">
-        <h2 className="text-2xl text-white">
-          I'm Jacob Heathcoat, and I enjoy
-        </h2>
-        <h1 className="text-5xl md:text-7xl font-bold leading-tight">
-          creating digital <br />
-          <span
-            ref={gradientTextRef}
-            className={`gradient-text transition-colors duration-300 ${
-              isOrbActive ? "text-transparent" : "text-white"
-            }`}
-            style={{
-              background: `linear-gradient(var(--gradient-angle, 45deg), ${gradients[0].from}, ${gradients[0].to})`,
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-            }}
-          >
-            experiences
-          </span>{" "}
-          <button
-            onClick={() => setIsOrbActive(!isOrbActive)}
-            className="relative inline-flex items-center justify-center w-10 h-10 focus:outline-none transform-gpu"
-          >
-            <div className="absolute w-full h-full">
-              <div
-                ref={orbGlowRef}
-                className="absolute inset-0 rounded-full blur-lg"
-              />
-              <div
-                ref={orbInnerRef}
-                className="absolute inset-2 rounded-full"
-              />
+        <section className="wrap ask" aria-label="Ask about Jacob">
+          <div className="panel" data-in>
+            <Chat turns={turns} busy={busy} budget={budget} onAsk={send} />
+          </div>
+          {webgl ? (
+            <div className="stage" data-in>
+              <div className="stage-bar"><span className="ink">vector index</span><span>{chunks.length ? plural(chunks.length, 'passage') : 'loading'}</span></div>
+              <div className="stage-anchor" ref={anchorRef} />
+              <div className="stage-bar">
+                {info && <span>top {info.topK} retrieved</span>}
+                {info && <span>similarity floor {info.floor}</span>}
+                <span>drag to rotate</span>
+              </div>
             </div>
-          </button>
-        </h1>
-        <p className="text-2xl md:text-3xl text-white font-medium mt-6">
-          Full-Stack Developer
-        </p>
+          ) : (
+            <div className="panel map" data-in>
+              <div className="panel-bar"><span className="ink">vector index</span><span>{chunks.length ? plural(chunks.length, 'passage') : 'loading'}</span></div>
+              <IndexMap chunks={chunks} query={query} />
+              <div className="panel-bar foot">
+                {info && <span>top {info.topK} retrieved</span>}
+                {info && <span>similarity floor {info.floor}</span>}
+                <span>drag to rotate</span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {webgl && (
+          <Suspense fallback={null}>
+            <IndexCloud chunks={chunks} query={query} topRef={topRef} anchorRef={anchorRef} onUnsupported={noWebgl} />
+          </Suspense>
+        )}
       </div>
 
-      {/* Social Links */}
-      <div className="flex justify-center md:justify-start gap-6 pt-8 relative z-10">
-        <a
-          href="https://www.linkedin.com/in/jacob-heathcoat-3b1627343/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <Linkedin className="w-6 h-6" />
-        </a>
-        <a
-          href="https://github.com/Jheathc1"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <GitHub className="w-6 h-6" />
-        </a>
-        <a
-          href="mailto:jh.heathcoat@gmail.com"
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <Mail className="w-6 h-6" />
-        </a>
-        <button
-          onClick={() => setIsPDFOpen(true)}
-          className="p-3 rounded-lg backdrop-blur-sm bg-gray-800/80 hover:bg-gray-700/80 transition-colors"
-        >
-          <FileText className="w-6 h-6" />
-        </button>
-      </div>
+      <main>
+        <section className="wrap how" aria-label="How the chat works">
+          <div data-rv><span className="mono accent">embed()</span><p>Each question is placed in the same space as an index of my own material. Every dot on the map is a real passage.</p></div>
+          <div data-rv><span className="mono accent">search()</span><p>If nothing in the index is close enough, the agent declines before any model call is made.</p></div>
+          <div data-rv><span className="mono accent">budget()</span><p>Every visitor has a daily token budget and a rate limit. When they run out, the agent stops and points to email.</p></div>
+        </section>
+
+        <Position />
+        <Earlier />
+        <Projects />
+      </main>
+      <Footer />
     </div>
-
-    {/* Image - Will appear second on mobile */}
-    <div className="order-last md:order-first">
-      <div className="relative">
-        <img
-          src={portPhoto}
-          alt="Portrait"
-          className="w-64 md:w-96 h-[350px] md:h-[500px] object-cover rounded-2xl shadow-xl"
-        />
-        <div className="absolute inset-0 rounded-2xl ring-1 ring-white/20" />
-      </div>
-    </div>
-  </div>
-</div>
-
-        {/* Career Section */}
-        <CareerSection />
-        {/* Skills Section */}
-        <SkillsSection />
-        <ProjectsSection />
-        <div className="h-[300px]" />
-        {/* Footer */}
-        <Footer />
-      </div>
-    </div>
-  );
-};
-
-export default App;
+  )
+}

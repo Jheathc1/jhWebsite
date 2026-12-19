@@ -1,0 +1,343 @@
+import { useEffect, useRef } from 'react'
+import * as THREE from 'three'
+import gsap from 'gsap'
+import { prefersReducedMotion } from '../lib/ask.js'
+
+// The vector index as a cloud of light drawn over the top of the page.
+//
+// The canvas covers the whole `top` element and is blended onto the page, so
+// points drift in front of the headline. The cloud is centred on `anchor`
+// (the empty column beside the chat), which also takes the drag gestures.
+// Bright points are real passages; the fine dust is only atmosphere.
+
+const INK = new THREE.Color('#F2F0EA')
+const AMBER = new THREE.Color('#FFB84D')
+const FOV = 35, DIST = 9
+
+const POINT_VERT = /* glsl */ `
+  attribute float aSize;
+  attribute float aHit;
+  attribute float aSeed;
+  uniform float uPx, uScale, uIntro, uTime, uNear, uFar;
+  varying float vHit;
+  varying float vFade;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float appear = clamp(uIntro * 1.7 - aSeed * 0.7, 0.0, 1.0);
+    float twinkle = 1.0 + 0.1 * sin(uTime * 1.6 + aSeed * 40.0);
+    gl_PointSize = aSize * uScale * (1.0 + 0.35 * aHit) * twinkle * appear * uPx / -mv.z;
+    vFade = mix(0.3, 1.0, smoothstep(uFar, uNear, mv.z));
+    vHit = aHit;
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const POINT_FRAG = /* glsl */ `
+  uniform vec3 uInk, uAmber;
+  uniform float uAlpha;
+  varying float vHit;
+  varying float vFade;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float core = smoothstep(0.15, 0.09, d);
+    float halo = pow(max(0.0, 1.0 - d * 2.0), 2.4) * 0.55;
+    vec3 c = mix(uInk, uAmber, vHit);
+    gl_FragColor = vec4(c * (core + halo) * vFade * uAlpha, 1.0);
+  }
+`
+const BEAM_VERT = /* glsl */ `
+  attribute float aT;
+  uniform float uPx, uScale;
+  varying float vT;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = 0.045 * uScale * uPx / -mv.z;
+    vT = aT;
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const BEAM_FRAG = /* glsl */ `
+  uniform vec3 uAmber;
+  uniform float uProgress, uTime;
+  varying float vT;
+  void main() {
+    if (vT > uProgress) discard;
+    float d = length(gl_PointCoord - 0.5);
+    float glow = pow(max(0.0, 1.0 - d * 2.0), 2.0);
+    float pulse = pow(0.5 + 0.5 * sin((vT - uTime * 0.55) * 9.0), 8.0);
+    gl_FragColor = vec4(uAmber * glow * (0.22 + 1.0 * pulse), 1.0);
+  }
+`
+
+function pointsGeometry(positions, sizes) {
+  const n = sizes.length, g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3))
+  g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(sizes), 1))
+  g.setAttribute('aHit', new THREE.BufferAttribute(new Float32Array(n), 1))
+  g.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => (i * 0.618034) % 1), 1))
+  return g
+}
+
+export default function IndexCloud({ chunks, query, topRef, anchorRef, onUnsupported }) {
+  const canvasRef = useRef(null)
+  const labelsRef = useRef(null)
+  const api = useRef(null)
+
+  useEffect(() => { api.current?.setChunks(chunks) }, [chunks])
+  useEffect(() => { api.current?.setQuery(query) }, [query])
+
+  useEffect(() => {
+    const top = topRef.current, anchor = anchorRef.current, canvas = canvasRef.current, labelRoot = labelsRef.current
+    let renderer
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' }) }
+    catch { onUnsupported?.(); return }
+    renderer.setClearColor(0x000000, 1)
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100)
+    camera.position.z = DIST
+    const world = new THREE.Group(), spin = new THREE.Group()
+    scene.add(world); world.add(spin)
+
+    const shared = { uPx: { value: 1 }, uScale: { value: 1 }, uIntro: { value: 0 }, uTime: { value: 0 }, uNear: { value: -7 }, uFar: { value: -11 }, uInk: { value: INK }, uAmber: { value: AMBER } }
+    const pointMat = (alpha) => new THREE.ShaderMaterial({
+      vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, uniforms: { ...shared, uAlpha: { value: alpha } },
+      blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
+    })
+    const beamUniforms = { uPx: shared.uPx, uScale: shared.uScale, uTime: shared.uTime, uAmber: shared.uAmber, uProgress: { value: 0 } }
+    const beamMat = new THREE.ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, uniforms: beamUniforms, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true })
+    const lineMat = (opacity) => new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false })
+
+    // Atmosphere: fine dust and two faint orbit rings.
+    let seed = 7
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
+    const dustPos = [], dustSize = []
+    for (let i = 0; i < 420; i++) {
+      const a = rnd() * 6.283, b = Math.acos(rnd() * 2 - 1), r = 0.5 + Math.pow(rnd(), 0.6) * 2.6
+      dustPos.push(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r * 0.8, Math.sin(b) * Math.sin(a) * r)
+      dustSize.push(0.02 + rnd() * 0.035)
+    }
+    const dust = new THREE.Points(pointsGeometry(dustPos, dustSize), pointMat(0.4))
+    spin.add(dust)
+    const ring = (radius, tilt) => {
+      const pts = []
+      for (let i = 0; i <= 96; i++) { const a = (i / 96) * 6.283; pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius)) }
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat(0.07))
+      l.rotation.set(tilt, 0, tilt * 0.6); spin.add(l); return l
+    }
+    const rings = [ring(1.35, 0.35), ring(1.7, -0.9)]
+
+    const s = {
+      chunks: [], query: null, passages: null, links: null, beams: null,
+      ry: 0.5, rx: 0.22, vy: 0, drag: null, hold: 0, par: { x: 0, y: 0 }, parTo: { x: 0, y: 0 }, pointer: null,
+      qs: { v: 0 }, lk: { v: 0 }, w: 1, h: 1, visible: true, dirty: true,
+    }
+    const still = () => prefersReducedMotion()
+    const queryPoint = new THREE.Points(pointsGeometry([0, 0, 0], [0.24]), pointMat(1))
+    queryPoint.geometry.attributes.aHit.array[0] = 1
+    queryPoint.geometry.attributes.aSeed.array[0] = 0
+    queryPoint.visible = false
+    spin.add(queryPoint)
+
+    function setChunks(chunks) {
+      s.chunks = chunks || []
+      for (const key of ['passages', 'links']) if (s[key]) { spin.remove(s[key]); s[key].geometry.dispose(); s[key] = null }
+      if (!s.chunks.length) return
+      s.passages = new THREE.Points(pointsGeometry(s.chunks.flatMap((c) => c.p), s.chunks.map(() => 0.17)), pointMat(1))
+      // Constellation lines: each passage to its two nearest neighbours.
+      const seg = [], seen = new Set()
+      s.chunks.forEach((a, i) => {
+        s.chunks.map((b, j) => ({ j, d: Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) }))
+          .filter((o) => o.j !== i).sort((m, n) => m.d - n.d).slice(0, 2)
+          .forEach(({ j }) => { const k = Math.min(i, j) + '-' + Math.max(i, j); if (seen.has(k)) return; seen.add(k); seg.push(...a.p, ...s.chunks[j].p) })
+      })
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(seg), 3))
+      s.links = new THREE.LineSegments(lg, lineMat(0.13))
+      spin.add(s.links); spin.add(s.passages)
+      gsap.fromTo(shared.uIntro, { value: still() ? 1 : 0 }, { value: 1, duration: still() ? 0 : 2.2, ease: 'power2.out', onUpdate: () => { s.dirty = true } })
+      s.dirty = true
+    }
+
+    function setQuery(query) {
+      const prev = s.query, d = (x) => (still() ? 0 : x)
+      s.query = query
+      if (s.beams) { spin.remove(s.beams); s.beams.geometry.dispose(); s.beams = null }
+      if (!query) { queryPoint.visible = false; s.qs.v = 0; s.lk.v = 0; s.dirty = true; return }
+      queryPoint.visible = true
+      queryPoint.position.set(...query.p)
+      if (!prev || prev.key !== query.key) {
+        s.lk.v = 0
+        gsap.fromTo(s.qs, { v: 0 }, { v: 1, duration: d(0.7), ease: 'back.out(2.2)', overwrite: true })
+        // Turn the cloud so the question faces the viewer.
+        const target = Math.atan2(-query.p[0], query.p[2]) - 0.3
+        const delta = ((target - s.ry + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI
+        gsap.to(s, { ry: s.ry + delta, rx: 0.18, duration: d(1.4), ease: 'power3.inOut', overwrite: true })
+        s.vy = 0; s.hold = 5
+      }
+      const hits = (query.hits || []).map((h) => s.chunks.find((c) => c.id === h.id)).filter(Boolean)
+      if (hits.length) {
+        const pos = [], ts = [], N = 70
+        for (const c of hits) for (let i = 0; i < N; i++) { const t = i / (N - 1); pos.push(query.p[0] + (c.p[0] - query.p[0]) * t, query.p[1] + (c.p[1] - query.p[1]) * t, query.p[2] + (c.p[2] - query.p[2]) * t); ts.push(t) }
+        const g = new THREE.BufferGeometry()
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3))
+        g.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(ts), 1))
+        s.beams = new THREE.Points(g, beamMat)
+        spin.add(s.beams)
+      }
+      if (query.searched) gsap.to(s.lk, { v: 1, duration: d(0.9), ease: 'power2.out', overwrite: true })
+      s.dirty = true
+    }
+
+    // Size the canvas to `top` and centre the cloud on `anchor`.
+    function layout() {
+      const tr = top.getBoundingClientRect(), ar = anchor.getBoundingClientRect()
+      const w = Math.max(1, top.clientWidth), h = Math.max(1, top.clientHeight)
+      s.w = w; s.h = h
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h; camera.updateProjectionMatrix()
+      const halfH = DIST * Math.tan(THREE.MathUtils.degToRad(FOV / 2)), halfW = halfH * camera.aspect
+      const cx = ar.left - tr.left + ar.width / 2, cy = ar.top - tr.top + ar.height * 0.44
+      world.position.set((cx / w * 2 - 1) * halfW, -(cy / h * 2 - 1) * halfH, 0)
+      const scale = Math.min(ar.width, ar.height) * 0.6 / (h / (2 * halfH))
+      world.scale.setScalar(scale)
+      shared.uScale.value = scale
+      shared.uPx.value = (h * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)))
+      shared.uNear.value = -(DIST - scale * 1.2); shared.uFar.value = -(DIST + scale * 1.4)
+      s.dirty = true
+    }
+
+    // Labels are HTML so the text stays crisp.
+    const labels = new Map()
+    function label(key, cls) {
+      let el = labels.get(key)
+      if (!el) { el = document.createElement('span'); el.className = cls; labelRoot.appendChild(el); labels.set(key, el) }
+      el.dataset.used = '1'
+      return el
+    }
+    const v3 = new THREE.Vector3()
+    function screen(p) {
+      v3.set(p[0], p[1], p[2]).applyMatrix4(spin.matrixWorld).project(camera)
+      return { x: (v3.x * 0.5 + 0.5) * s.w, y: (-v3.y * 0.5 + 0.5) * s.h, z: v3.z }
+    }
+    function place(el, x, y, text, opacity = 1) {
+      if (el.textContent !== text) el.textContent = text
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+      el.style.opacity = String(opacity)
+    }
+
+    function frame(dt) {
+      if (!s.visible) return
+      const moving = !still()
+      if (moving) {
+        if (s.hold > 0) s.hold -= dt
+        else if (!s.drag) s.ry += dt * 0.09
+        if (!s.drag) { s.ry += s.vy; s.vy *= 0.93 }
+        s.par.x += (s.parTo.x - s.par.x) * 0.05; s.par.y += (s.parTo.y - s.par.y) * 0.05
+        shared.uTime.value += dt
+      } else if (!s.dirty) return
+      s.dirty = false
+
+      spin.rotation.set(s.rx + s.par.y * 0.12, s.ry + s.par.x * 0.18, 0)
+      rings[0].rotation.y += moving ? dt * 0.05 : 0
+      const q = s.query, lk = s.lk.v
+      if (s.passages) {
+        const hitIds = q && q.hits ? q.hits.map((h) => h.id) : []
+        const arr = s.passages.geometry.attributes.aHit.array
+        s.chunks.forEach((c, i) => { arr[i] = hitIds.includes(c.id) ? lk : 0 })
+        s.passages.geometry.attributes.aHit.needsUpdate = true
+      }
+      queryPoint.geometry.attributes.aSize.array[0] = 0.24 * s.qs.v
+      queryPoint.geometry.attributes.aSize.needsUpdate = true
+      beamUniforms.uProgress.value = lk
+      renderer.render(scene, camera)
+
+      // Labels.
+      for (const el of labels.values()) el.dataset.used = ''
+      const groups = {}
+      for (const c of s.chunks) { const g = groups[c.cluster] || (groups[c.cluster] = { n: 0, p: [0, 0, 0] }); g.n++; for (let i = 0; i < 3; i++) g.p[i] += c.p[i] }
+      for (const [name, g] of Object.entries(groups)) {
+        const p = screen([g.p[0] / g.n, g.p[1] / g.n + 0.34, g.p[2] / g.n])
+        place(label('c:' + name, 'lbl lbl-cluster'), p.x, p.y, name, 0.85)
+      }
+      const placed = []
+      if (q) {
+        const Q = screen(q.p)
+        if (s.qs.v > 0.6) { place(label('q', 'lbl lbl-q'), Q.x + 16, Q.y - 22, 'question'); placed.push({ x: Q.x + 16, y: Q.y - 22 }) }
+        if (lk > 0.9 && q.hits) {
+          const items = q.hits.map((h) => ({ h, c: s.chunks.find((c) => c.id === h.id) })).filter((o) => o.c).map((o) => ({ ...o, at: screen(o.c.p) })).sort((a, b) => a.at.y - b.at.y)
+          for (const it of items) {
+            let x = it.at.x + 14, y = it.at.y + 8
+            // Nudge down until it clears labels already placed.
+            for (let guard = 0; guard < 8 && placed.some((o) => Math.abs(o.y - y) < 20 && Math.abs(o.x - x) < 190); guard++) y += 20
+            placed.push({ x, y })
+            place(label('h:' + it.c.id, 'lbl lbl-hit'), Math.min(x, s.w - 200), y, `${it.c.label}  ${it.h.score.toFixed(2)}`)
+          }
+        }
+        if (q.searched && (!q.hits || !q.hits.length) && lk > 0) {
+          const el = label('none', 'lbl-none'), size = 150 * lk
+          el.style.width = el.style.height = `${size}px`
+          el.style.transform = `translate(${Math.round(Q.x - size / 2)}px, ${Math.round(Q.y - size / 2)}px)`
+          el.style.opacity = '1'
+          if (lk > 0.9) place(label('none-text', 'lbl lbl-hit'), Q.x - 30, Q.y + 84, 'no match')
+        }
+      }
+      if (s.pointer && !s.drag) {
+        let best = null, bd = 20
+        for (const c of s.chunks) { const p = screen(c.p), d = Math.hypot(p.x - s.pointer.x, p.y - s.pointer.y); if (d < bd) { bd = d; best = { c, p } } }
+        if (best && !(q && q.hits && q.hits.some((h) => h.id === best.c.id))) place(label('hover', 'lbl lbl-hit'), best.p.x + 14, best.p.y - 26, best.c.label)
+      }
+      for (const el of labels.values()) if (!el.dataset.used) el.style.opacity = '0'
+    }
+
+    let last = performance.now()
+    const tick = () => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt) }
+    gsap.ticker.add(tick)
+
+    const topPoint = (e) => { const r = top.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+    const down = (e) => { s.drag = { x: e.clientX, y: e.clientY }; s.vy = 0; anchor.style.cursor = 'grabbing'; anchor.setPointerCapture?.(e.pointerId) }
+    const move = (e) => {
+      s.pointer = topPoint(e)
+      if (s.drag) {
+        const dx = (e.clientX - s.drag.x) * 0.006
+        s.ry += dx; s.vy = dx
+        s.rx = Math.max(-0.9, Math.min(0.9, s.rx + (e.clientY - s.drag.y) * 0.005))
+        s.drag = { x: e.clientX, y: e.clientY }; s.hold = 3
+      }
+      s.dirty = true
+    }
+    const up = () => { s.drag = null; anchor.style.cursor = 'grab' }
+    const leave = () => { s.pointer = null; s.dirty = true }
+    const parallax = (e) => { s.parTo = { x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 } }
+    anchor.addEventListener('pointerdown', down); anchor.addEventListener('pointermove', move)
+    anchor.addEventListener('pointerup', up); anchor.addEventListener('pointercancel', up); anchor.addEventListener('pointerleave', leave)
+    window.addEventListener('pointermove', parallax, { passive: true })
+
+    const ro = new ResizeObserver(layout); ro.observe(top); ro.observe(anchor)
+    const io = new IntersectionObserver(([entry]) => { s.visible = entry.isIntersecting; s.dirty = true }); io.observe(top)
+    layout()
+    api.current = { setChunks, setQuery }
+
+    return () => {
+      api.current = null
+      gsap.ticker.remove(tick); ro.disconnect(); io.disconnect()
+      anchor.removeEventListener('pointerdown', down); anchor.removeEventListener('pointermove', move)
+      anchor.removeEventListener('pointerup', up); anchor.removeEventListener('pointercancel', up); anchor.removeEventListener('pointerleave', leave)
+      window.removeEventListener('pointermove', parallax)
+      gsap.killTweensOf([s, s.qs, s.lk, shared.uIntro])
+      scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose() })
+      renderer.dispose()
+      labelRoot.textContent = ''
+    }
+  }, [topRef, anchorRef, onUnsupported])
+
+  // The mount effect above runs after the data effects on first render, so
+  // hand it the current props once it is ready.
+  useEffect(() => { api.current?.setChunks(chunks); api.current?.setQuery(query) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      <canvas ref={canvasRef} className="cloud-canvas" aria-hidden="true" />
+      <div ref={labelsRef} className="cloud-labels" aria-hidden="true" />
+    </>
+  )
+}
