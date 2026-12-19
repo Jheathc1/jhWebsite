@@ -419,7 +419,18 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
       }
       s.press = null; s.drag = null; anchor.style.cursor = 'grab'
     }
-    const onScroll = () => { s.scroll = window.scrollY / Math.max(1, top.offsetHeight * 0.8); s.dirty = true }
+    // How far the map has scrolled away, 0 to 1. Beside the chat (wide
+    // screens) the map starts at the top, so page scroll is the measure. When
+    // the layout stacks it below the chat (phones), nothing should fade until
+    // the map itself has passed the middle of the screen.
+    const onScroll = () => {
+      const ar = anchor.getBoundingClientRect(), panel = top.querySelector('.panel')
+      const stacked = !!panel && ar.top >= panel.getBoundingClientRect().bottom - 10
+      s.scroll = stacked
+        ? (window.innerHeight * 0.3 - (ar.top + ar.height / 2)) / (window.innerHeight * 0.9)
+        : window.scrollY / Math.max(1, top.offsetHeight * 0.8)
+      s.dirty = true
+    }
     const leave = () => { s.pointer = null; s.dirty = true }
     const parallax = (e) => { s.parTo = { x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 } }
     anchor.addEventListener('pointerdown', down); anchor.addEventListener('pointermove', move)
@@ -427,7 +438,7 @@ export default function IndexCloud({ chunks, query, streaming, topRef, anchorRef
     window.addEventListener('pointermove', parallax, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll()
 
-    const ro = new ResizeObserver(layout); ro.observe(top); ro.observe(anchor)
+    const ro = new ResizeObserver(() => { layout(); onScroll() }); ro.observe(top); ro.observe(anchor)
     const io = new IntersectionObserver(([entry]) => { s.visible = entry.isIntersecting; s.dirty = true }); io.observe(top)
     layout()
     api.current = {
