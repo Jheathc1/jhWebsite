@@ -1,5 +1,5 @@
 # How this site's question answering works
 
-This site answers questions about Jacob using retrieval. His background is split into short passages, each passage is embedded as a vector and stored in a vector database, and the 3D map on the page shows those passages projected down to three dimensions.
+This site answers questions about Jacob with retrieval and an agent loop. His background is split into short passages, each embedded as a vector and stored in a vector database, and the 3D map on the page shows those passages projected down to three dimensions.
 
-When a visitor asks a question, the question is embedded the same way, the closest passages are retrieved, and a Claude model writes an answer using only those passages. Questions that are not about Jacob are declined before any model call is made, and each visitor has a token budget.
+When a visitor asks a question, it is searched two ways at once, by meaning and by keyword, and the best passages go to a Claude model. The model also has a sheet of basic facts and a list of every passage, and it can search again or open a passage itself before it answers. Questions that are not about Jacob are declined, and each visitor has a rate limit and a token budget.

@@ -160,3 +160,5 @@ a.more { display: inline-flex; align-items: center; }
 @keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
 @media (max-width: 760px) { .band > .wrap.position > .mono.accent { padding-top: 0; } }
+
+.sheet:focus { outline: none; }

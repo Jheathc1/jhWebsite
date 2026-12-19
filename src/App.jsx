@@ -68,7 +68,9 @@ export default function App() {
     if (!phone || !chatOpen) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    sheetRef.current?.querySelector('input')?.focus({ preventScroll: true })
+    // Focus the sheet itself, not the text box, so the phone keyboard stays
+    // down until the visitor taps into the box.
+    sheetRef.current?.focus({ preventScroll: true })
     const button = fabRef.current
     return () => { document.body.style.overflow = prev; button?.focus({ preventScroll: true }) }
   }, [phone, chatOpen])
@@ -207,7 +209,7 @@ export default function App() {
           {chatOpen && (
             <div className="sheet-backdrop" onClick={() => setChatOpen(false)}>
               <div
-                className="sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-label="Ask about Jacob"
+                className="sheet" ref={sheetRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ask about Jacob"
                 onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') setChatOpen(false) }}
               >
                 <div className="sheet-bar">

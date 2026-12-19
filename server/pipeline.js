@@ -67,6 +67,8 @@ const CLOSED = {
   error: 'Something went wrong on my side. Please try again, or email jh.heathcoat@gmail.com.',
 };
 
+// Words that show a question is about Jacob or this site, whatever it scores.
+const ABOUT_SUBJECT = /\b(jacob|heathcoat|he|his|him|this (web)?site|this page|this chat|the chat|the site)\b/i;
 const FOLLOW_UP = /\b(that|this|it|those|them|more|else|why|elaborate|example|examples|which)\b/i;
 
 function json(status, body) {
@@ -201,8 +203,13 @@ async function run({ question, history, visitor, send }) {
 
   const floor = floorFor(index.embedder, s.floor);
   let embedTokens = 0;
-  const look = async (text) => { const out = await retrieve([text]); embedTokens += out.tokens; return out.results[0]; };
-  const inScope = (r) => r.best >= floor || r.strongKeyword;
+  const look = async (text) => { const out = await retrieve([text]); embedTokens += out.tokens; return { ...out.results[0], degraded: out.degraded }; };
+  // In scope when it is similar enough to something in the index, or a
+  // keyword match is strong, or the question plainly refers to Jacob or this
+  // site. When the embedding service is unavailable there is no similarity
+  // score to judge by, so any keyword match is enough and the model decides.
+  const inScope = (r) => r.best >= floor || r.strongKeyword
+    || (r.key.length > 0 && (r.degraded || ABOUT_SUBJECT.test(question)));
 
   // The question is always judged on its own first, so an off-topic request
   // cannot borrow relevance from an earlier one. Only when it misses and
@@ -213,7 +220,7 @@ async function run({ question, history, visitor, send }) {
 
   if (result.vector) send({ type: 'embed', point: project(result.vector, index.pca) });
   const seen = new Set();
-  const hits = inScope(result) ? pick(result, s.topK, floor - 0.08, seen).map((h) => ({ id: h.id, score: h.score, keyword: h.keyword })) : [];
+  const hits = inScope(result) ? pick(result, s.topK, result.degraded ? -1 : floor - 0.08, seen).map((h) => ({ id: h.id, score: h.score, keyword: h.keyword })) : [];
   hits.forEach((h) => seen.add(h.id));
   send({ type: 'search', hits, floor, best: Math.round(result.best * 1000) / 1000, keyword: result.strongKeyword });
 
