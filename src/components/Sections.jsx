@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import gsap from 'gsap'
 import { prefersReducedMotion } from '../lib/ask.js'
+import TerrariumStatus from './TerrariumStatus.jsx'
 
 const TAGS = ['Java', 'Python', 'Spring Boot', 'REST APIs', 'Claude Code', 'MCP', 'Agent Skills', 'Spec-Driven Development']
 
@@ -73,7 +74,7 @@ const PROJECTS = [
   {
     kind: 'Personal · Python, MCP SDK', title: 'Terrarium MCP Server',
     body: 'Agents monitor and control a DIY Matter/Thread terrarium. Mist and heat safety limits are enforced in code, not left to the model.',
-    links: [],
+    links: [], status: true,
   },
   {
     kind: 'Personal · React, three.js, vector search', title: 'This website',
@@ -104,6 +105,7 @@ export function Projects() {
                     {p.links.map(([label, href]) => <a key={href} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}
                   </span>
                 )}
+                {p.status && <TerrariumStatus />}
               </div>
             </div>
           ))}

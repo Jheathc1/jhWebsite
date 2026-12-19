@@ -166,3 +166,27 @@ a.more { display: inline-flex; align-items: center; }
 .row-links { display: flex; flex-wrap: wrap; gap: 4px 22px; font-family: var(--mono); font-size: 13px; color: var(--accent); }
 .row-links a { padding: 10px 0; }
 .row-links a:hover { color: var(--ink); }
+
+/* Terrarium status panel (simulated) */
+.tank { margin-top: 14px; padding: 18px 20px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 16px; }
+.tank-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.tank-badge { font-family: var(--mono); font-size: 12px; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent); }
+.tank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 18px 24px; }
+.tank-stat { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tank-stat strong { font-size: 30px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.tank .ok { color: #9BD8A5; }
+.tank .warn { color: var(--accent); }
+.tank-dev { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--soft); }
+.tank-dev i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--mute); flex: none; }
+.tank-dev i.on { background: var(--accent); border-color: var(--accent); }
+.tank-chart { grid-column: span 2; }
+.tank-chart svg { width: 100%; height: 56px; display: block; }
+.tank .band-ok { fill: rgba(155, 216, 165, 0.09); }
+.tank .spark { stroke: var(--ink); stroke-width: 1.5; }
+.tank .mist-mark { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }
+.tank-log { margin: 0; padding: 14px 0 0; list-style: none; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.tank-log li { display: grid; grid-template-columns: 52px 1fr; gap: 0 10px; font-size: 14px; line-height: 1.45; }
+.tank-log .why { color: var(--mute); }
+.tank-log .refused { color: var(--accent); }
+.tank-note { font-size: 13px; line-height: 1.5; color: var(--mute); }
+@media (max-width: 520px) { .tank-chart { grid-column: auto; } }
